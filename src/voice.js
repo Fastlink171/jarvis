@@ -1,3 +1,4 @@
+import { vocaloid } from './vocal-fx.js';
 // Mic, voice activity detection and audio playback run here (cheap). The speech models run in two
 // background workers (see voice-worker.js) so the window stays smooth while Jarvis listens and talks.
 
@@ -264,12 +265,14 @@ async function runQueue() {
 const synthCache = new Map();
 function synth(item) {
   // pitch is applied when playing (faster playback = higher), so render slower by the same amount to keep the pace
-  const pitch = Math.max(.8, Math.min(1.25, +item.opts.kpitch || 1)) * (+item.opts.basePitch || 1), speed = (item.opts.speed || 1) / pitch;
+  const pitch = Math.max(.8, Math.min(1.5, +item.opts.kpitch || 1)) * (+item.opts.basePitch || 1), speed = (item.opts.speed || 1) / pitch;
   const blend = item.opts.blend && item.opts.blend.voice && item.opts.blend.amount > 0 ? item.opts.blend : null;
-  const key = (item.opts.voice || 'bm_george') + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + item.text;
+  const fx = Math.max(0, Math.min(1, +item.opts.vfx || 0));
+  const key = (item.opts.voice || 'bm_george') + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + fx + '|' + item.text;
   if (synthCache.has(key)) { const c = synthCache.get(key); return Promise.resolve({ samples: c.samples.slice(), rate: c.rate, pitch }); }
   return mouth('synth', { text: item.text, voice: item.opts.voice || 'bm_george', speed, blend }).then(a => {
     a.pitch = pitch;
+    if (fx > 0) { try { a.samples = vocaloid(a.samples, a.rate, fx); } catch (e) { V.log('vocaloid effect skipped: ' + e.message); } }
     if (item.text.length <= 24) { synthCache.set(key, { samples: a.samples.slice(), rate: a.rate }); if (synthCache.size > 40) synthCache.delete(synthCache.keys().next().value); }
     return a;
   });

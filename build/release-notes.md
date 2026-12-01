@@ -1,6 +1,8 @@
-## M.I.K.U 1.28.1: smooth alarm videos
+## M.I.K.U 1.29.0: Vocaloid effect
 
-- **Alarm videos play smoothly:** they were stuttering and freezing.
-  - The video is now loaded fully into memory before it plays, so it no longer stalls while being read from disk.
-  - Everything animating behind the popup (the main scene, and the To-Do and Logs screens) pauses while the alarm rings and comes back when you press STOP.
-  - The popup no longer blurs the whole screen behind it.
+- **New Vocaloid effect** (Settings → Voice):
+  - Miku's pitch now snaps to exact musical notes and jumps between them in steps instead of gliding, the choppy autotune sound of singing synths.
+  - A synthetic buzz replaces the natural voice tone, while keeping her words clear.
+  - The slider sets how strong it is: higher sounds more robotic, 0 turns it off.
+- **Higher pitch:** the anime voice is now pitched up 38% (was 22%). The Pitch slider goes up to +50%.
+- If she's on the anime voice, both changes are switched on for you after updating.

@@ -1,6 +1,6 @@
 {
   "name": "jarvis",
-  "version": "1.28.1",
+  "version": "1.29.0",
   "description": "M.I.K.U. local AI assistant",
   "main": "app/main.js",
   "scripts": {

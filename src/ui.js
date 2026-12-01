@@ -48,7 +48,7 @@ const S = {
   screen:store.get('screen', true), gameMode:store.get('gameMode', true), gaming:false, gameApp:'', listening:false, thinking:false, wake:store.get('wake', false), awaitingUntil:0,
   pending:null, history:[], run:0, chatId:null,
   confirm:store.get('confirm', true), autoSafe:store.get('autoSafe', true),
-  voice:store.get('voice', 'bm_george'), rate:store.get('rate', 1), kpitch:store.get('kpitch', 1), mixVoice:store.get('mixVoice', ''), mixAmt:store.get('mixAmt', 0), ttsEngine:store.get('ttsEngine', ''), customUrl:store.get('customUrl', 'http://127.0.0.1:5003/v1/audio/speech'), ear:store.get('ear', 'whisper-base.en'), earGpu:store.get('earGpu', false), sens:store.get('sens', 0.5),
+  voice:store.get('voice', 'bm_george'), rate:store.get('rate', 1), kpitch:store.get('kpitch', 1), vfx:store.get('vfx', 0), mixVoice:store.get('mixVoice', ''), mixAmt:store.get('mixAmt', 0), ttsEngine:store.get('ttsEngine', ''), customUrl:store.get('customUrl', 'http://127.0.0.1:5003/v1/audio/speech'), ear:store.get('ear', 'whisper-base.en'), earGpu:store.get('earGpu', false), sens:store.get('sens', 0.5),
   memories:store.get('memories', []), tasks:store.get('tasks', []), timers:store.get('timers', []),
   counts:store.get('counts', { total:0, cmds:0, days:{} }), session:0,
   city:store.get('city', null), celsius:store.get('celsius', false), weather:null,
@@ -112,7 +112,7 @@ function renderCounters(){
 }
 
 /* ============================================================ voice wrappers */
-function voiceOpts(){ return { engine: S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? 'kokoro' : 'windows', customUrl: S.customUrl, voice: S.voice, speed: S.rate, rate: S.rate, pitch: 0.9, kpitch: S.kpitch, basePitch: (myVoices.find(v => v.id === S.voice) || {}).pitch || 1, blend: S.mixVoice && S.mixAmt > 0 ? { voice: S.mixVoice, amount: S.mixAmt } : null }; }
+function voiceOpts(){ return { engine: S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? 'kokoro' : 'windows', customUrl: S.customUrl, voice: S.voice, speed: S.rate, rate: S.rate, pitch: 0.9, kpitch: S.kpitch, vfx: S.vfx, basePitch: (myVoices.find(v => v.id === S.voice) || {}).pitch || 1, blend: S.mixVoice && S.mixAmt > 0 ? { voice: S.mixVoice, amount: S.mixAmt } : null }; }
 function speak(text){
   if (!text || !V) return Promise.resolve();
   text = renameText(String(text));
@@ -1535,16 +1535,19 @@ const VOICE_NOTES = { af_heart:'warm, natural', af_bella:'bright, upbeat', af_ni
   bf_emma:'calm', bf_isabella:'smooth', bf_alice:'crisp', bf_lily:'gentle', bm_george:'the original voice', bm_lewis:'warm', bm_daniel:'steady', bm_fable:'storyteller', am_michael:'friendly', am_adam:'deep', am_eric:'clear', am_liam:'young', am_onyx:'very deep', am_echo:'soft', am_puck:'playful', am_fenrir:'bold', am_santa:'jolly' };
 // Built-in "anime girl" style: a bright young American voice with a lighter one mixed in, pitched up.
 // Runs on the built-in voice engine on this PC; it isn't a copy of any real singer or character.
-const ANIME_PRESET = { voice: 'af_bella', mixVoice: 'af_sky', mixAmt: 0.4, kpitch: 1.22, rate: 1.06 };
-const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && S.mixVoice === ANIME_PRESET.mixVoice && Math.abs(S.mixAmt - ANIME_PRESET.mixAmt) < .01 && Math.abs(S.kpitch - ANIME_PRESET.kpitch) < .01;
+const ANIME_PRESET = { voice: 'af_bella', mixVoice: 'af_sky', mixAmt: 0.4, kpitch: 1.38, rate: 1.06, vfx: 0.75 };
+const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && S.mixVoice === ANIME_PRESET.mixVoice && Math.abs(S.mixAmt - ANIME_PRESET.mixAmt) < .01;
 function useAnimeVoice(){
   const was = S.ttsEngine; Object.assign(S, ANIME_PRESET, { ttsEngine: '' });
-  ['voice', 'mixVoice', 'mixAmt', 'kpitch', 'rate', 'ttsEngine'].forEach(k => store.set(k, S[k]));
+  ['voice', 'mixVoice', 'mixAmt', 'kpitch', 'rate', 'ttsEngine', 'vfx'].forEach(k => store.set(k, S[k]));
+  if ($('#vfx')) $('#vfx').value = S.vfx;
   if (was === 'custom') J.tts.stop();
   if ($('#rate')) { $('#rate').value = S.rate; $('#rateV').textContent = (+S.rate).toFixed(2); }
 }
 // 1.28: switch to the anime voice once (the custom voice server stopped answering, which left her silent)
 if (!store.get('animeVoice1', false)) { store.set('animeVoice1', true); useAnimeVoice(); }
+// 1.29: higher, with the Vocaloid effect (only if she's still on the anime voice)
+if (!store.get('animeVoice2', false)) { store.set('animeVoice2', true); if (S.voice === 'af_bella' && S.mixVoice === 'af_sky' && S.ttsEngine !== 'custom') useAnimeVoice(); }
 let myVoices = [];   // the user's own voices from %APPDATA%\Jarvis\voices
 function voiceLabel(id){
   const mine = myVoices.find(v => v.id === id); if (mine) return mine.label + ' — your voice';
@@ -1579,6 +1582,7 @@ function syncVoiceUi(){
   $('#mixRow').style.opacity = $('#pitchRow').style.opacity = kok ? 1 : .45;
   $('#mixAmt').disabled = !S.mixVoice; $('#mixAmt').value = S.mixAmt;
   $('#mixV').textContent = S.mixVoice && S.mixAmt > 0 ? Math.round(S.mixAmt * 100) + '% ' + ((myVoices.find(v => v.id === S.mixVoice) || {}).label || S.mixVoice.split('_')[1] || '').toUpperCase() : 'OFF';
+  $('#vfx').value = S.vfx; $('#vfxV').textContent = S.vfx > 0 ? Math.round(S.vfx * 100) + '%' : 'OFF'; $('#vfxRow').style.opacity = kok ? 1 : .45;
   $('#kpitch').value = S.kpitch; $('#pitchV').textContent = (S.kpitch >= 1 ? '+' : '') + Math.round((S.kpitch - 1) * 100) + '%';
   const mine = myVoices.find(v => v.id === S.voice);
   const nm = (mine ? mine.label : (S.voice.split('_')[1] || S.voice)).toUpperCase();
@@ -1793,13 +1797,15 @@ function wire(){
   $('#voiceSel').onchange = e => { stopVoice(); if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); speak('Hi! This is my new voice. How do I sound?'); return; } const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); syncVoiceUi(); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
   $('#mixSel').onchange = e => { S.mixVoice = e.target.value; store.set('mixVoice', S.mixVoice); if (S.mixVoice && !S.mixAmt) { S.mixAmt = .4; store.set('mixAmt', S.mixAmt); } syncVoiceUi(); };
   $('#mixAmt').oninput = e => { S.mixAmt = +e.target.value; store.set('mixAmt', S.mixAmt); syncVoiceUi(); };
+  $('#vfx').oninput = e => { S.vfx = +e.target.value; store.set('vfx', S.vfx); syncVoiceUi(); };
+  $('#vfx').onchange = () => { stopVoice(); speak('Hi! This is how I sound now.'); };
   $('#kpitch').oninput = e => { S.kpitch = +e.target.value; store.set('kpitch', S.kpitch); syncVoiceUi(); };
   $('#voicePrev').onclick = () => { stopVoice(); speak(pick(['Hello. This is how I sound now.', 'Ready when you are. What are we doing today?', 'All systems online. How do I sound?'])); };
   $('#voiceFolder').onclick = () => J.voices.openFolder();
   $('#customCheck').onclick = async () => { await J.tts.stop(true); checkCustomVoice(); };
   $('#customPick').onclick = async () => { const r = await J.tts.pickDir(S.customUrl); if (r.canceled) return; showCustom(r); if (!r.ok) $('#customTxt').textContent = 'That folder won’t work: ' + r.error + '.'; };
   J.voices.list().then(v => { myVoices = v || []; fillVoiceSelect(); }).catch(() => {});
-  $('#voiceReset').onclick = () => { Object.assign(S, { voice:'bm_george', mixVoice:'', mixAmt:0, kpitch:1, rate:1, ttsEngine:'' }); ['voice','mixVoice','mixAmt','kpitch','rate','ttsEngine'].forEach(k => store.set(k, S[k])); $('#rate').value = 1; $('#rateV').textContent = '1.00'; fillVoiceSelect(); };
+  $('#voiceReset').onclick = () => { Object.assign(S, { voice:'bm_george', mixVoice:'', mixAmt:0, kpitch:1, rate:1, ttsEngine:'', vfx:0 }); ['voice','mixVoice','mixAmt','kpitch','rate','ttsEngine','vfx'].forEach(k => store.set(k, S[k])); $('#rate').value = 1; $('#rateV').textContent = '1.00'; fillVoiceSelect(); };
   $('#rate').value = S.rate; const showR = () => $('#rateV').textContent = (+S.rate).toFixed(2); showR();
   $('#rate').oninput = e => { S.rate = +e.target.value; store.set('rate', S.rate); showR(); };
   $('#testVoice').onclick = () => { stopVoice(); speak(`${greeting()}, sir. All systems are online and at your disposal.`); };
