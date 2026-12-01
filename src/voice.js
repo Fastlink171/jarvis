@@ -1,4 +1,3 @@
-import { vocaloid } from './vocal-fx.js';
 // Mic, voice activity detection and audio playback run here (cheap). The speech models run in two
 // background workers (see voice-worker.js) so the window stays smooth while Jarvis listens and talks.
 
@@ -265,14 +264,18 @@ async function runQueue() {
 const synthCache = new Map();
 function synth(item) {
   // pitch is applied when playing (faster playback = higher), so render slower by the same amount to keep the pace
-  const pitch = Math.max(.8, Math.min(1.5, +item.opts.kpitch || 1)) * (+item.opts.basePitch || 1), speed = (item.opts.speed || 1) / pitch;
+  const total = Math.max(.8, Math.min(2, +item.opts.kpitch || 1)) * (+item.opts.basePitch || 1);
+  const fxAmt = Math.max(0, Math.min(1, +item.opts.vfx || 0));
+  // Vocaloid on: the player only speeds up a little (a younger, smaller voice: Vocaloid's "gender factor");
+  // the rest of the pitch comes from the effect, which keeps her voice natural while moving the notes.
+  // Off: the whole pitch change comes from playing faster, as before.
+  const pitch = fxAmt > 0 ? Math.min(total, 1.12) : total, speed = (item.opts.speed || 1) / pitch;
+  const fx = fxAmt > 0 ? { amount: fxAmt, pitch: total, formant: pitch, question: /\?\s*$/.test(item.text) } : null;
   const blend = item.opts.blend && item.opts.blend.voice && item.opts.blend.amount > 0 ? item.opts.blend : null;
-  const fx = Math.max(0, Math.min(1, +item.opts.vfx || 0));
-  const key = (item.opts.voice || 'bm_george') + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + fx + '|' + item.text;
+  const key = (item.opts.voice || 'bm_george') + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + (fx ? fx.amount + ':' + total : '') + '|' + item.text;
   if (synthCache.has(key)) { const c = synthCache.get(key); return Promise.resolve({ samples: c.samples.slice(), rate: c.rate, pitch }); }
-  return mouth('synth', { text: item.text, voice: item.opts.voice || 'bm_george', speed, blend }).then(a => {
+  return mouth('synth', { text: item.text, voice: item.opts.voice || 'bm_george', speed, blend, fx }).then(a => {
     a.pitch = pitch;
-    if (fx > 0) { try { a.samples = vocaloid(a.samples, a.rate, fx); } catch (e) { V.log('vocaloid effect skipped: ' + e.message); } }
     if (item.text.length <= 24) { synthCache.set(key, { samples: a.samples.slice(), rate: a.rate }); if (synthCache.size > 40) synthCache.delete(synthCache.keys().next().value); }
     return a;
   });
@@ -306,9 +309,11 @@ function customFailed(e) {
   lastCustomErr = e.message; lastCustomErrAt = now;
 }
 function prepare(texts, opts = {}) { return Promise.all(texts.map(text => synth({ text, opts }).catch(() => null))); }
+let endCurrent = null;   // finishes whatever is playing right now (used when speech is stopped)
 function play({ samples, rate, pitch }) {
   return new Promise(res => {
     if (!playCtx) playCtx = new AudioContext();
+    if (playCtx.state !== 'running') playCtx.resume().catch(() => {});
     const buf = playCtx.createBuffer(1, samples.length, rate);
     buf.copyToChannel(samples, 0);
     const src = playCtx.createBufferSource(); src.buffer = buf; if (pitch && pitch !== 1) src.playbackRate.value = pitch;
@@ -316,7 +321,11 @@ function play({ samples, rate, pitch }) {
     src.connect(an); an.connect(playCtx.destination);
     playing = src;
     const iv = setInterval(() => { an.getByteFrequencyData(data); let s = 0; for (const v of data) s += v; V.outLevel = Math.min(1, s / data.length / 60); }, 50);
-    src.onended = () => { clearInterval(iv); V.outLevel = 0; playing = null; res(); };
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearInterval(iv); clearTimeout(guard); V.outLevel = 0; if (playing === src) playing = null; if (endCurrent === finish) endCurrent = null; res(); };
+    // if the sound device stalls, don't wait forever
+    const guard = setTimeout(finish, samples.length / rate / (pitch || 1) * 1000 + 2500);
+    src.onended = finish; endCurrent = finish;
     src.start();
   });
 }
@@ -329,7 +338,10 @@ function speakWindows(text, opts) {
     if (v) u.voice = v;
     u.rate = opts.rate || 1; u.pitch = opts.pitch || 0.9;
     u.onboundary = () => { V.outLevel = 0.6; setTimeout(() => V.outLevel = 0, 120); };
-    u.onend = u.onerror = () => res();
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(guard); if (endCurrent === finish) endCurrent = null; res(); };
+    const guard = setTimeout(finish, text.length * 120 + 4000);   // Windows sometimes never reports the end after a cancel
+    u.onend = u.onerror = finish; endCurrent = finish;
     speechSynthesis.speak(u);
   });
 }
@@ -337,6 +349,7 @@ function stopSpeaking() {
   genId++; queue.forEach(q => q.done && q.done()); queue = [];
   try { playing && playing.stop(); } catch {}
   try { speechSynthesis.cancel(); } catch {}
+  try { endCurrent && endCurrent(); } catch {}
   try { window.jarvis && window.jarvis.tts && window.jarvis.tts.abort(null); } catch {}
   stickyFallback = noFallback = false; clearTimeout(stickyTimer);
   setSpeaking(false);

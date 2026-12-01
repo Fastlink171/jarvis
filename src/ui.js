@@ -1535,8 +1535,8 @@ const VOICE_NOTES = { af_heart:'warm, natural', af_bella:'bright, upbeat', af_ni
   bf_emma:'calm', bf_isabella:'smooth', bf_alice:'crisp', bf_lily:'gentle', bm_george:'the original voice', bm_lewis:'warm', bm_daniel:'steady', bm_fable:'storyteller', am_michael:'friendly', am_adam:'deep', am_eric:'clear', am_liam:'young', am_onyx:'very deep', am_echo:'soft', am_puck:'playful', am_fenrir:'bold', am_santa:'jolly' };
 // Built-in "anime girl" style: a bright young American voice with a lighter one mixed in, pitched up.
 // Runs on the built-in voice engine on this PC; it isn't a copy of any real singer or character.
-const ANIME_PRESET = { voice: 'af_bella', mixVoice: 'af_sky', mixAmt: 0.4, kpitch: 1.38, rate: 1.06, vfx: 0.75 };
-const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && S.mixVoice === ANIME_PRESET.mixVoice && Math.abs(S.mixAmt - ANIME_PRESET.mixAmt) < .01;
+const ANIME_PRESET = { voice: 'af_bella', mixVoice: '', mixAmt: 0, kpitch: 1.75, rate: 1.04, vfx: 0.9 };
+const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && !S.mixVoice && S.vfx > 0;
 function useAnimeVoice(){
   const was = S.ttsEngine; Object.assign(S, ANIME_PRESET, { ttsEngine: '' });
   ['voice', 'mixVoice', 'mixAmt', 'kpitch', 'rate', 'ttsEngine', 'vfx'].forEach(k => store.set(k, S[k]));
@@ -1546,8 +1546,9 @@ function useAnimeVoice(){
 }
 // 1.28: switch to the anime voice once (the custom voice server stopped answering, which left her silent)
 if (!store.get('animeVoice1', false)) { store.set('animeVoice1', true); useAnimeVoice(); }
-// 1.29: higher, with the Vocaloid effect (only if she's still on the anime voice)
-if (!store.get('animeVoice2', false)) { store.set('animeVoice2', true); if (S.voice === 'af_bella' && S.mixVoice === 'af_sky' && S.ttsEngine !== 'custom') useAnimeVoice(); }
+// 1.30: the rebuilt Vocaloid voice, no voice mix (only if she's still on the anime voice)
+store.set('animeVoice2', true);
+if (!store.get('animeVoice3', false)) { store.set('animeVoice3', true); if (S.voice === 'af_bella' && S.ttsEngine !== 'custom') useAnimeVoice(); }
 let myVoices = [];   // the user's own voices from %APPDATA%\Jarvis\voices
 function voiceLabel(id){
   const mine = myVoices.find(v => v.id === id); if (mine) return mine.label + ' — your voice';
@@ -1808,7 +1809,13 @@ function wire(){
   $('#voiceReset').onclick = () => { Object.assign(S, { voice:'bm_george', mixVoice:'', mixAmt:0, kpitch:1, rate:1, ttsEngine:'', vfx:0 }); ['voice','mixVoice','mixAmt','kpitch','rate','ttsEngine','vfx'].forEach(k => store.set(k, S[k])); $('#rate').value = 1; $('#rateV').textContent = '1.00'; fillVoiceSelect(); };
   $('#rate').value = S.rate; const showR = () => $('#rateV').textContent = (+S.rate).toFixed(2); showR();
   $('#rate').oninput = e => { S.rate = +e.target.value; store.set('rate', S.rate); showR(); };
-  $('#testVoice').onclick = () => { stopVoice(); speak(`${greeting()}, sir. All systems are online and at your disposal.`); };
+  $('#testVoice').onclick = e => {
+    const b = e.currentTarget; b.blur();
+    if (b.dataset.playing) { stopVoice(); return; }                       // second click while she talks = stop
+    b.dataset.playing = '1'; b.textContent = '■ STOP TEST';
+    stopVoice();
+    speak(`${greeting()}! All systems are online. What are we doing today?`).finally(() => { delete b.dataset.playing; b.textContent = 'TEST VOICE'; });
+  };
   $('#earSel').value = S.ear; $('#earSel').onchange = e => { S.ear = e.target.value; store.set('ear', S.ear); if (V) { V.hearingReady = false; loadVoiceModels(false); } };
   $('#sens').value = S.sens; const showS = () => $('#sensV').textContent = Math.round(S.sens * 100) + '%'; showS();
   $('#sens').oninput = e => { S.sens = +e.target.value; store.set('sens', S.sens); if (V) { V.sensitivity = S.sens; V.wakeThreshold = 0.75 - 0.45 * S.sens; } showS(); clearTimeout(S.sensT); S.sensT = setTimeout(() => { if (S.wake && !isJarvis()) setWake(true); }, 800); };

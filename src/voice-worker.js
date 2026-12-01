@@ -4,6 +4,7 @@ import { pipeline, env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import * as ort from 'onnxruntime-web';
 import { WakeDetector, CHUNK } from './wake.js';
+import { vocaloid } from './vocal-fx.js';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -101,7 +102,10 @@ self.onmessage = async ({ data: m }) => {
       case 'synth': {
         if (!tts) throw new Error('Voice is not loaded yet.');
         const a = await synthOne(m);
-        result = { samples: a.audio, rate: a.sampling_rate }; transfer = [a.audio.buffer];
+        let samples = a.audio;
+        // the Vocaloid effect runs here, off the window's thread
+        if (m.fx && m.fx.amount > 0) { try { samples = vocaloid(samples, a.sampling_rate, m.fx); } catch (e) { post({ log: 'vocaloid effect skipped: ' + (e && e.message || e) }); } }
+        result = { samples, rate: a.sampling_rate }; transfer = [samples.buffer];
         break;
       }
       case 'wakeInit': {

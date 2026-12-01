@@ -229,12 +229,12 @@
     <div class="field" id="customRow" hidden><label>CUSTOM VOICE ENGINE · <span id="customState">—</span></label>
       <div class="mini" style="margin-top:0"><span class="note" id="customDir" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"></span><button class="chipbtn" id="customPick">CHOOSE FOLDER</button><button class="chipbtn" id="customCheck">RESTART</button></div>
       <p class="note" style="margin-top:4px">Runs by itself in the background while the app is open — nothing to start or keep open. It takes a few seconds to load after launch; until then the voice above is used. Everything stays on this PC. <span id="customTxt"></span></p></div>
-    <div class="field" id="mixRow"><label>MIX WITH <span id="mixV"></span></label><select id="mixSel"></select>
+    <div class="field" id="mixRow" style="display:none"><label>MIX WITH <span id="mixV"></span></label><select id="mixSel"></select>
       <input type="range" id="mixAmt" min="0" max="0.9" step="0.05" style="margin-top:6px">
       <p class="note" style="margin-top:4px">Blend two voices into a new one that's only yours. 0% = just the voice above.</p></div>
     <div class="field"><label>SPEED <span id="rateV"></span></label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
-    <div class="field" id="pitchRow"><label>PITCH <span id="pitchV"></span></label><input type="range" id="kpitch" min="0.85" max="1.5" step="0.01"></div>
-    <div class="field" id="vfxRow"><label>VOCALOID EFFECT <span id="vfxV"></span></label><input type="range" id="vfx" min="0" max="1" step="0.05"><p class="note" style="margin-top:4px">Snaps her pitch to exact notes and adds a synthetic buzz, for a choppy singing-synth sound. Higher = more robotic.</p></div>
+    <div class="field" id="pitchRow"><label>PITCH <span id="pitchV"></span></label><input type="range" id="kpitch" min="0.85" max="2" step="0.01"></div>
+    <div class="field" id="vfxRow"><label>VOCALOID EFFECT <span id="vfxV"></span></label><input type="range" id="vfx" min="0" max="1" step="0.05"><p class="note" style="margin-top:4px">Re-sings her voice the way a Vocaloid talks: each syllable on one steady note from a sung scale, quick slides between notes, vibrato on long sounds, and a brighter, younger tone. Higher = more Vocaloid.</p></div>
     <div class="field"><button class="chipbtn" id="voiceReset">RESET VOICE TO GEORGE</button></div>
     <div class="field"><button class="btn" id="testVoice">TEST VOICE</button></div>
 
