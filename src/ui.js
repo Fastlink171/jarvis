@@ -1550,7 +1550,10 @@ if (!store.get('animeVoice1', false)) { store.set('animeVoice1', true); useAnime
 store.set('animeVoice2', true);
 if (!store.get('animeVoice3', false)) { store.set('animeVoice3', true); if (S.voice === 'af_bella' && S.ttsEngine !== 'custom') useAnimeVoice(); }
 let myVoices = [];   // the user's own voices from %APPDATA%\Jarvis\voices
+// Japanese anime-style voices from the speech engine, reading English (with a light Japanese accent)
+const ANIME_VOICES = [['jp:jf_nezumi', 'Nezumi — small, high, squeaky'], ['jp:jf_tebukuro', 'Tebukuro — sweet, young'], ['jp:jf_alpha', 'Alpha — clear, bright'], ['jp:jf_gongitsune', 'Gongitsune — soft, storybook']];
 function voiceLabel(id){
+  const an = ANIME_VOICES.find(v => v[0] === id); if (an) return an[1] + ' (Japanese anime voice)';
   const mine = myVoices.find(v => v.id === id); if (mine) return mine.label + ' — your voice';
   const lang = { a:'American', b:'British', e:'Spanish', f:'French', h:'Hindi', i:'Italian', j:'Japanese', p:'Portuguese', z:'Chinese' };
   const nm = (id.split('_')[1] || id); return nm[0].toUpperCase() + nm.slice(1) + ' — ' + (lang[id[0]] || '') + (VOICE_NOTES[id] ? ', ' + VOICE_NOTES[id] : '');
@@ -1560,7 +1563,7 @@ function voiceGroups(){
   const en = [...new Set(all)].filter(id => /^[ab][fm]_/.test(id));      // English voices sound right with English text
   const order = id => (VOICE_NOTES[id] ? 0 : 1);
   const pick = re => en.filter(id => re.test(id)).sort((x, y) => order(x) - order(y) || x.localeCompare(y));
-  return [['Your voices', myVoices.map(v => v.id)], ['Female — American', pick(/^af_/)], ['Female — British', pick(/^bf_/)], ['Male — British', pick(/^bm_/)], ['Male — American', pick(/^am_/)]].filter(g => g[1].length);
+  return [['Anime voices — speak English with a Japanese accent', ANIME_VOICES.map(v => v[0])], ['Your voices', myVoices.map(v => v.id)], ['Female — American', pick(/^af_/)], ['Female — British', pick(/^bf_/)], ['Male — British', pick(/^bm_/)], ['Male — American', pick(/^am_/)]].filter(g => g[1].length);
 }
 function fillVoiceSelect(){
   const fill = (sel, withNone) => {
@@ -1569,7 +1572,7 @@ function fillVoiceSelect(){
     for (const [label, ids] of voiceGroups()) { const g = document.createElement('optgroup'); g.label = label; ids.forEach(id => { const o = document.createElement('option'); o.value = id; o.textContent = voiceLabel(id); g.appendChild(o); }); sel.appendChild(g); }
   };
   const sel = $('#voiceSel'); fill(sel, false);
-  const ag = document.createElement('optgroup'); ag.label = 'Anime style'; const ao = document.createElement('option'); ao.value = 'preset:anime'; ao.textContent = 'Anime girl — high and bright (built in)'; ag.appendChild(ao); sel.insertBefore(ag, sel.firstChild);
+  const ag = document.createElement('optgroup'); ag.label = 'Anime style'; const ao = document.createElement('option'); ao.value = 'preset:anime'; ao.textContent = 'Bella + Vocaloid effect (American voice)'; ag.appendChild(ao); sel.insertBefore(ag, sel.firstChild);
   const c = document.createElement('option'); c.value = 'custom'; c.textContent = 'Custom trained voice (local server)'; sel.appendChild(c);
   const w = document.createElement('option'); w.value = 'windows'; w.textContent = 'Windows built-in voice (David)'; sel.appendChild(w);
   sel.value = S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? (isAnime() ? 'preset:anime' : S.voice) : 'windows';
@@ -1795,7 +1798,7 @@ function wire(){
   $('#moreModels').onclick = () => { $('#modal').classList.remove('show'); runSetup(true).then(watchSetup); };
   $('#rerunSetup').onclick = $('#moreModels').onclick;
   $('#deep').checked = S.deep; $('#deep').onchange = e => { S.deep = e.target.checked; store.set('deep', S.deep); };
-  $('#voiceSel').onchange = e => { stopVoice(); if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); speak('Hi! This is my new voice. How do I sound?'); return; } const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); syncVoiceUi(); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
+  $('#voiceSel').onchange = e => { stopVoice(); if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); speak('Hi! This is my new voice. How do I sound?'); return; } const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); if (S.voice.startsWith('jp:')) { S.kpitch = 1.15; S.vfx = 0.5; S.mixVoice = ''; S.mixAmt = 0; ['kpitch', 'vfx', 'mixVoice', 'mixAmt'].forEach(k => store.set(k, S[k])); } syncVoiceUi(); speak('Hi! Ready when you are. What are we doing today?'); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
   $('#mixSel').onchange = e => { S.mixVoice = e.target.value; store.set('mixVoice', S.mixVoice); if (S.mixVoice && !S.mixAmt) { S.mixAmt = .4; store.set('mixAmt', S.mixAmt); } syncVoiceUi(); };
   $('#mixAmt').oninput = e => { S.mixAmt = +e.target.value; store.set('mixAmt', S.mixAmt); syncVoiceUi(); };
   $('#vfx').oninput = e => { S.vfx = +e.target.value; store.set('vfx', S.vfx); syncVoiceUi(); };

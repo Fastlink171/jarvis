@@ -77,9 +77,11 @@ function synthOne(m) {
   const run = async () => {
     patchMixing();
     const voice = m.voice || 'bm_george', b = m.blend && m.blend.voice, t = m.blend ? Math.max(0, Math.min(1, +m.blend.amount || 0)) : 0;
-    mix = b && b !== voice && t > 0 ? { a: voice, b, t } : voice.startsWith('my:') ? { a: voice, b: voice, t: 0 } : null;
+    // "jp:jf_nezumi" = a Japanese anime-style voice reading English: its style, American English pronunciation
+    const sv = voice.startsWith('jp:') ? voice.slice(3) : voice;
+    mix = b && b !== voice && t > 0 ? { a: sv, b, t } : (voice.startsWith('my:') || voice.startsWith('jp:')) ? { a: sv, b: sv, t: 0 } : null;
     // Kokoro only accepts its own voice names, so a custom voice runs under af_heart's name (American English) with its own style swapped in
-    const base = voice.startsWith('my:') ? 'af_heart' : voice;
+    const base = voice.startsWith('my:') || voice.startsWith('jp:') ? 'af_heart' : voice;
     try { return await tts.generate(m.text, { voice: base, speed: m.speed || 1 }); } finally { mix = null; }
   };
   const p = chain.then(run, run); chain = p.catch(() => {}); return p;
