@@ -398,7 +398,7 @@ function logsSummary(date){
 }
 /* ------------------------------------------------------------------ Alarms: ring at the start of each planned log (Logs planner, today).
    A popup over Miku plays the chosen alarm video on loop until STOP is pressed. */
-const ALARM = { cfg: { on: true, casual: true, volume: 0.8, pick: 'shuffle', files: [] }, ringing: null, tone: null, autoStop: 0 };
+const ALARM = { seq: 0, blobUrl: null, cfg: { on: true, casual: true, volume: 0.8, pick: 'shuffle', files: [] }, ringing: null, tone: null, autoStop: 0 };
 const alarmRung = () => { try { return JSON.parse(localStorage.getItem('alarmsRung') || '{}'); } catch { return {}; } };
 function alarmMark(key){ const r = alarmRung(), t = lToday(); for (const k in r) if (r[k] !== t) delete r[k]; r[key] = t; try { localStorage.setItem('alarmsRung', JSON.stringify(r)); } catch {} }
 const lMin = hm => hm ? +hm.slice(0, 2) * 60 + +hm.slice(3, 5) : null;
@@ -430,9 +430,18 @@ function alarmRing(a){
   $('#alarmTitle').textContent = a.title; $('#alarmKick').textContent = a.test ? 'TEST ALARM' : a.casual ? 'CASUAL · STARTING NOW' : 'STARTING NOW';
   $('#alarmTime').textContent = a.start ? l12(a.start) + (a.end ? ' – ' + l12(a.end) : '') : '';
   $('#alarmNext').textContent = a.next ? `Next: ${a.next.title} at ${l12(a.next.start)}` : (a.test ? 'This is what your alarm looks like. Press STOP to end it.' : '');
-  const v = $('#alarmVideo'), media = $('#alarmMedia');
-  v.onerror = () => { media.classList.add('novid'); alarmTone(true); };
-  if (f) { media.classList.toggle('novid', !f.video); v.src = f.url; v.volume = ALARM.cfg.volume; v.muted = false; v.currentTime = 0; v.play().catch(() => { media.classList.add('novid'); alarmTone(true); }); }
+  const v = $('#alarmVideo'), media = $('#alarmMedia'), my = ++ALARM.seq;
+  alarmPauseScenes(true);
+  v.onerror = () => { if (my === ALARM.seq) { media.classList.add('novid'); alarmTone(true); } };
+  if (f) {
+    media.classList.toggle('novid', !f.video); v.volume = ALARM.cfg.volume; v.muted = false;
+    // load the whole file into memory first: smooth playback and looping, no stalls from reading it piece by piece
+    fetch(f.url).then(r => r.ok ? r.blob() : Promise.reject(new Error('missing'))).then(b => {
+      if (my !== ALARM.seq) return;
+      ALARM.blobUrl = URL.createObjectURL(b); v.src = ALARM.blobUrl; v.currentTime = 0;
+      return v.play();
+    }).catch(() => { if (my === ALARM.seq) { media.classList.add('novid'); alarmTone(true); } });
+  }
   else { media.classList.add('novid'); v.removeAttribute('src'); alarmTone(true); }
   $('#alarmPop').hidden = false; ALARM.ringing = a;
   J.showWindow(); J.flash();
@@ -440,10 +449,16 @@ function alarmRing(a){
   ALARM.autoStop = setTimeout(() => alarmStop(), 10 * 60 * 1000);   // never ring all day if you're away
   try { V.stopSpeaking && V.stopSpeaking(); } catch {}
 }
+function alarmPauseScenes(on){
+  S.alarm = on;
+  for (const id of ['#todoFrame', '#logsFrame']) { try { $(id).contentWindow.postMessage(on ? 'scene:pause' : 'scene:resume', '*'); } catch {} }
+  document.body.classList.toggle('alarming', on);
+}
 function alarmStop(quiet){
   clearTimeout(ALARM.autoStop); alarmTone(false);
-  const v = $('#alarmVideo'); try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
-  $('#alarmPop').hidden = true; ALARM.ringing = null;
+  const v = $('#alarmVideo'); ALARM.seq++; try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+  if (ALARM.blobUrl) { URL.revokeObjectURL(ALARM.blobUrl); ALARM.blobUrl = null; }
+  $('#alarmPop').hidden = true; ALARM.ringing = null; alarmPauseScenes(false);
 }
 $('#alarmStop').onclick = () => alarmStop();
 J.alarms.get().then(c => { ALARM.cfg = c; renderAlarmSettings(); });
@@ -1623,7 +1638,7 @@ const PSCENE = {
     if (S.theme !== 'scene' || !this.url) return;
     this.raf = requestAnimationFrame(t => this.tick(t));
     // pause while hidden, gaming, or the To-Do covers the window; slow down when Jarvis isn't focused
-    if (document.hidden || !S.visible || S.gaming || ((S.todoOpen && !todoAnim?.playState?.includes('running')) || (S.logsOpen && !logsAnim?.playState?.includes('running')))) { this.last = now; return; }
+    if (document.hidden || !S.visible || S.gaming || S.alarm || ((S.todoOpen && !todoAnim?.playState?.includes('running')) || (S.logsOpen && !logsAnim?.playState?.includes('running')))) { this.last = now; return; }
     if (!document.hasFocus() && now - this.last < 66) return;
     const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
     const k = 1 - Math.exp(-dt * 4.2), m = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : S.sceneAmt, t = now / 1000;
@@ -1657,7 +1672,7 @@ function drawWave(now){
 let lastFrame = 0;
 function frame(t){
   requestAnimationFrame(frame);
-  if (document.hidden || !S.visible || ((S.todoOpen && !todoAnim?.playState?.includes('running')) || (S.logsOpen && !logsAnim?.playState?.includes('running')))) return;
+  if (document.hidden || !S.visible || S.alarm || ((S.todoOpen && !todoAnim?.playState?.includes('running')) || (S.logsOpen && !logsAnim?.playState?.includes('running')))) return;
   // fewer frames while the AI is thinking (it shares the graphics card) or when Jarvis isn't the active window
   let fps = Q.fps; if (S.thinking) fps = Math.min(fps, 20); if (!document.hasFocus()) fps = Math.min(fps, 10);
   if (t - lastFrame < 1000 / fps - 2) return;

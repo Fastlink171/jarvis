@@ -273,18 +273,17 @@ body.theme-scene{background:#1a2030}
 .drawer{padding-top:44px}
 
 /* ---------- alarm popup: sits over everything inside the app, video loops until STOP */
-.alarmPop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(4,6,16,.55);backdrop-filter:blur(6px);animation:alarmIn .35s ease-out}
+.alarmPop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(4,6,16,.82);animation:alarmIn .35s ease-out}
 .alarmPop[hidden]{display:none}
 @keyframes alarmIn{from{opacity:0}to{opacity:1}}
-.alarmCard{width:min(720px,calc(100vw - 48px));padding:16px;border-radius:18px;background:rgba(18,14,40,.94);border:1px solid rgba(255,211,138,.35);box-shadow:0 0 0 1px rgba(0,0,0,.3),0 30px 90px rgba(0,0,0,.6),0 0 60px rgba(255,143,184,.18);animation:alarmPulse 1.6s ease-in-out infinite;font-family:'Inter',system-ui,sans-serif}
-@keyframes alarmPulse{50%{box-shadow:0 0 0 1px rgba(0,0,0,.3),0 30px 90px rgba(0,0,0,.6),0 0 90px rgba(255,143,184,.35)}}
+.alarmCard{width:min(720px,calc(100vw - 48px));padding:16px;border-radius:18px;background:rgba(18,14,40,.94);border:1px solid rgba(255,211,138,.35);box-shadow:0 0 0 1px rgba(0,0,0,.3),0 30px 90px rgba(0,0,0,.6),0 0 60px rgba(255,143,184,.22);font-family:'Inter',system-ui,sans-serif}
 .alarmTop{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .alarmBell{font-size:28px;animation:alarmRing .5s ease-in-out infinite alternate;display:inline-block;transform-origin:50% 10%}
 @keyframes alarmRing{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
 .alarmKick{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:#ffd38a}
 .alarmTitle{font-size:24px;font-weight:700;color:#fff;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
 .alarmTime{margin-left:auto;font-family:var(--mono);font-size:13px;color:#cfc6ef;white-space:nowrap}
-.alarmMedia{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9;max-height:56vh;display:grid;place-items:center}
+.alarmMedia{position:relative;isolation:isolate;transform:translateZ(0);border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9;max-height:56vh;display:grid;place-items:center}
 .alarmMedia video{width:100%;height:100%;object-fit:contain;display:block}
 .alarmNoVid{position:absolute;inset:0;display:none;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(255,143,184,.35),rgba(108,199,224,.12) 45%,#0b0820 75%)}
 .alarmNoVid span{font-size:84px;animation:alarmRing .5s ease-in-out infinite alternate;display:inline-block}
@@ -297,3 +296,7 @@ body.theme-scene{background:#1a2030}
 .alarmList .ai span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .alarmList .ai input{accent-color:#ffd38a}
 .alarmList .ai button{background:none;border:1px solid var(--edge);color:var(--dim);font:inherit;padding:2px 7px;cursor:pointer}
+
+
+/* the To-Do and Logs screens are heavy to redraw: hide them while an alarm video plays (they come back on STOP) */
+body.alarming .todoLayer{visibility:hidden}

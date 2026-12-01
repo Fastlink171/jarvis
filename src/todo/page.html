@@ -828,7 +828,7 @@ async function loadTodoScene(url){
   const amt = () => (HOST && HOST.sceneAmt ? HOST.sceneAmt() : 1);
   (function frame(now){
     requestAnimationFrame(frame);
-    if (document.hidden) { last = now; return; }
+    if (document.hidden || window.__paused) { last = now; return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 4.2);
     cx += (tx - cx) * k; cy += (ty - cy) * k; const m = reduce ? 0 : amt(), t = now / 1000;
     stage.style.transform = `translate(-50%,-50%) scale(${scale}) rotateY(${cx * 1.3 * m}deg) rotateX(${-cy * .9 * m}deg)`;
@@ -841,7 +841,7 @@ async function loadTodoScene(url){
   const sz = () => { dc.width = innerWidth * devicePixelRatio; dc.height = innerHeight * devicePixelRatio; motes = Array.from({ length: Math.round(innerWidth / 22) }, () => ({ x: Math.random(), y: Math.random(), r: .5 + Math.random() * 1.4, v: .002 + Math.random() * .006, p: Math.random() * 6 })); };
   sz(); addEventListener('resize', sz);
   (function dust(now){
-    requestAnimationFrame(dust); if (document.hidden) return;
+    requestAnimationFrame(dust); if (document.hidden || window.__paused) return;
     const w = dc.width, h = dc.height, t = now / 1000; dx.clearRect(0, 0, w, h);
     for (const d of motes) { if (!reduce) { d.y -= d.v / 60; if (d.y < -.02) { d.y = 1.02; d.x = Math.random(); } }
       dx.beginPath(); dx.fillStyle = `rgba(230,236,255,${.15 + .35 * Math.sin(t * .7 + d.p) ** 2})`; dx.arc((d.x - cx * .01 * amt()) * w, (d.y - cy * .007 * amt()) * h, d.r * devicePixelRatio, 0, 7); dx.fill(); }
@@ -849,6 +849,7 @@ async function loadTodoScene(url){
 }
 let introT = 0;
 window.addEventListener('message', e => {
+  if (e.source === window.parent && (e.data === 'scene:pause' || e.data === 'scene:resume')) { window.__paused = e.data === 'scene:pause'; return; }
   if (e.source !== window.parent || e.data !== 'todo:open') return;
   ui.cursor = today(); ui.sel = ymd(today()); ui.weekTop = null;   // each open lands on the current time
   document.body.classList.remove('intro'); render(); void document.body.offsetWidth; document.body.classList.add('intro');
