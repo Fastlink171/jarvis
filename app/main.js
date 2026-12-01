@@ -37,7 +37,7 @@ const writeSafe = (f, text) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, t
 const savePrefs = () => { try { writeSafe(prefsFile(), JSON.stringify(prefs, null, 2)); } catch {} };
 
 /* ------------------------------------------------------------------ window */
-const MIME = { '.gif': 'image/gif', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.apng': 'image/apng', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const MIME = { '.gif': 'image/gif', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.apng': 'image/apng', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4' };
 
 function createWindow() {
   win = new BrowserWindow({
@@ -105,6 +105,7 @@ app.whenReady().then(() => {
     let p = decodeURIComponent(u.pathname);
     if (p === '/' || !p) p = '/index.html';
     let file = path.normalize(path.join(ROOT, p));
+    if (p.startsWith('/alarms/')) return serveRange(req, path.join(alarmsDir(), path.basename(p)));   // alarm videos: streamed, seekable
     if (p.startsWith('/custom/')) file = path.join(customDir(), path.basename(p));     // the user's own pictures
     else if (p.startsWith('/myvoices/')) file = path.join(voicesDir(), path.basename(p)); // the user's own voices
     else if (!file.startsWith(ROOT)) return new Response('forbidden', { status: 403 });
@@ -226,6 +227,61 @@ ipcMain.handle('app:prefs', (e, p) => {
 });
 ipcMain.handle('app:openExternal', (e, url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); });
 ipcMain.handle('win:show', () => showWindow());
+
+/* ------------------------------------------------------------------ Alarms: videos (or sounds) that ring at the start of each planned log.
+   Files are copied to %APPDATA%\Jarvis\alarms and stay on this PC. */
+const alarmsDir = () => { const d = path.join(app.getPath('userData'), 'alarms'); try { fs.mkdirSync(d, { recursive: true }); } catch {} return d; };
+const ALARM_EXT = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'mp3', 'wav', 'ogg', 'm4a'];
+async function serveRange(req, file) {
+  try {
+    const st = await fs.promises.stat(file), size = st.size, type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+    const { Readable } = require('stream');
+    if (m) {
+      let a = m[1] === '' ? size - +m[2] : +m[1], z = m[1] !== '' && m[2] !== '' ? +m[2] : size - 1;
+      a = Math.max(0, a); z = Math.min(size - 1, z);
+      if (a > z) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+      return new Response(Readable.toWeb(fs.createReadStream(file, { start: a, end: z })), { status: 206, headers: { 'content-type': type, 'content-length': String(z - a + 1), 'content-range': `bytes ${a}-${z}/${size}`, 'accept-ranges': 'bytes' } });
+    }
+    return new Response(Readable.toWeb(fs.createReadStream(file)), { status: 200, headers: { 'content-type': type, 'content-length': String(size), 'accept-ranges': 'bytes' } });
+  } catch { return new Response('not found', { status: 404 }); }
+}
+const alarmPrefs = () => {
+  const a = prefs.alarms || {};
+  const files = (a.files || []).filter(f => f && f.file && fs.existsSync(path.join(alarmsDir(), f.file)));
+  return { on: a.on !== false, casual: a.casual !== false, volume: typeof a.volume === 'number' ? a.volume : 0.8, pick: a.pick || 'shuffle',
+    files: files.map(f => ({ ...f, url: 'app://jarvis/alarms/' + encodeURIComponent(f.file), video: !/\.(mp3|wav|ogg|m4a)$/i.test(f.file) })) };
+};
+ipcMain.handle('alarms:get', () => alarmPrefs());
+ipcMain.handle('alarms:set', (e, patch) => {
+  const a = prefs.alarms = prefs.alarms || {};
+  if (patch && typeof patch === 'object') {
+    if ('on' in patch) a.on = !!patch.on;
+    if ('casual' in patch) a.casual = !!patch.casual;
+    if ('volume' in patch) a.volume = Math.max(0, Math.min(1, +patch.volume || 0));
+    if ('pick' in patch) a.pick = String(patch.pick);
+  }
+  savePrefs(); return alarmPrefs();
+});
+ipcMain.handle('alarms:add', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose alarm videos', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Videos', extensions: ['mp4', 'm4v', 'mov', 'webm', 'mkv'] }, { name: 'Sounds', extensions: ['mp3', 'wav', 'ogg', 'm4a'] }] });
+  if (r.canceled || !r.filePaths.length) return alarmPrefs();
+  const a = prefs.alarms = prefs.alarms || {}; a.files = a.files || [];
+  for (const src of r.filePaths) {
+    const ext = path.extname(src).toLowerCase().slice(1); if (!ALARM_EXT.includes(ext)) continue;
+    const file = 'alarm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.' + ext;
+    try { await fs.promises.copyFile(src, path.join(alarmsDir(), file)); a.files.push({ file, name: path.basename(src, path.extname(src)).slice(0, 80) }); } catch {}
+  }
+  if (a.files.length === 1 || !a.pick) a.pick = a.files.length === 1 ? a.files[0].file : 'shuffle';
+  savePrefs(); return alarmPrefs();
+});
+ipcMain.handle('alarms:remove', (e, file) => {
+  const a = prefs.alarms = prefs.alarms || {}; a.files = (a.files || []).filter(f => f.file !== file);
+  try { fs.unlinkSync(path.join(alarmsDir(), path.basename(String(file)))); } catch {}
+  if (a.pick === file) a.pick = 'shuffle';
+  savePrefs(); return alarmPrefs();
+});
 ipcMain.handle('win:visible', () => !!(win && win.isVisible() && !win.isMinimized()));
 ipcMain.handle('win:flash', () => { if (win && !win.isFocused()) win.flashFrame(true); });
 

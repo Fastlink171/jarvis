@@ -1,14 +1,14 @@
-## M.I.K.U 1.26.0: Year view, Excel export, and Important / Casual tags
+## M.I.K.U 1.27.0: Alarms for your planned logs
 
-- **Day | Year switch:** next to Planner | Log. Year shows every confirmed log for the year in one scrollable list, newest first and grouped by month with month totals. Each row shows the date (e.g. "Nov 18 · Wed"), the task, the times and the hours. Click a row to jump to that day. ‹ › change the year.
-- **Export to Excel:** the new button exports this day, a range of days, or one or more whole years. The workbook has:
-  - a **Log** sheet listing every entry with date, day, start, end and hours, plus a **total per task** at the end;
-  - a **Statistics** sheet with total hours, days worked, average per day, longest session and top task, and bar, column and trend charts.
-
-  Only confirmed hours are exported.
-- **Important and Casual tags:** every plan, log and push task has a tag; click it to switch.
-  - Important time is counted.
-  - Casual time (breaks, things that aren't work) is shown but **not counted** in your hours, totals or exports.
-
-  Breaks, lunch, naps and similar are Casual by default. The tag you pick for a name is remembered for next time. When pasting a plan, add `#casual` or `#important` to a line to set it.
-- The "Logs" title now sits in the top-left corner instead of being cut off.
+- **An alarm at the start of each planned log:** paste your day into the Logs planner, and when each item's start time comes, an alarm goes off.
+- **Video alarm popup:** the alarm shows as a popup over Miku inside the app, not a separate window. Your alarm video plays on loop with its sound until you press **STOP** under the video. The app comes to the front if it was hidden in the tray. The popup shows the task, its time, and what's next.
+- **Settings → Alarms:**
+  - turn alarms on or off;
+  - choose whether breaks and other casual items ring too;
+  - set the alarm volume;
+  - add or remove alarm videos (MP4, WebM, MOV; MP3/WAV sounds work too);
+  - pick which video plays, or shuffle;
+  - play any of them to preview, or press TEST ALARM.
+- Items you've already confirmed or skipped don't ring. Each item rings only once. An alarm stops by itself after 10 minutes if you're away.
+- With no videos added, a beeping tone plays instead.
+- Alarm videos are copied into M.I.K.U's data folder and stay on this PC.

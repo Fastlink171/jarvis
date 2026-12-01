@@ -268,6 +268,13 @@
       <div class="field" style="margin:8px 0 0"><label>LOGS SCENE · <span id="lsceneState">NONE LOADED</span></label>
         <div class="acts"><button class="btn" id="lscenePick">LOAD LOGS SCENE…</button><button class="btn" id="lsceneClear">REMOVE</button></div></div>
       <div class="field" style="margin:8px 0 0"><label>CAMERA MOTION <span id="sceneAmtV"></span></label><input type="range" id="sceneAmt" min="0" max="2" step="0.05"></div></div>
+    <div class="field" id="alarmRow"><label>ALARMS · <span id="alarmState">ON</span></label>
+      <p class="note">When a planned log starts (from your Logs planner), an alarm plays in a popup over Miku until you press STOP. Add videos (MP4, WebM, MOV) or sounds; they stay on this PC.</p>
+      <label class="chk"><input type="checkbox" id="alarmOn"> RING AT THE START OF EACH PLANNED LOG</label>
+      <label class="chk"><input type="checkbox" id="alarmCasual"> ALSO RING FOR CASUAL ITEMS (BREAKS)</label>
+      <div class="field" style="margin:8px 0 0"><label>ALARM VOLUME <span id="alarmVolV"></span></label><input type="range" id="alarmVol" min="0" max="1" step="0.01"></div>
+      <div class="alarmList" id="alarmList"></div>
+      <div class="acts"><button class="btn" id="alarmAdd">ADD ALARM VIDEO…</button><button class="btn" id="alarmTest">TEST ALARM</button></div></div>
     <div class="field"><label class="chk"><input type="checkbox" id="petChk"> DESKTOP PET — A LITTLE JARVIS ON YOUR DESKTOP</label></div>
     <div class="field"><label>CUSTOM LOOK · YOUR OWN PICTURES (THEY STAY ON THIS PC)</label>
       <p class="note">Pick any picture or animated GIF. PNG, GIF or WebP with a see-through background looks best for the pet. Only “Pet” is needed; the others swap in when Jarvis talks, listens or thinks.</p>
@@ -296,6 +303,14 @@
   </div>
 </div>
 
+<div class="alarmPop" id="alarmPop" hidden role="alertdialog" aria-labelledby="alarmTitle">
+  <div class="alarmCard">
+    <div class="alarmTop"><span class="alarmBell">⏰</span><div><div class="alarmKick" id="alarmKick">STARTING NOW</div><div class="alarmTitle" id="alarmTitle"></div></div><div class="alarmTime" id="alarmTime"></div></div>
+    <div class="alarmMedia" id="alarmMedia"><video id="alarmVideo" playsinline loop></video><div class="alarmNoVid" id="alarmNoVid"><span>⏰</span></div></div>
+    <div class="alarmNext" id="alarmNext"></div>
+    <button class="alarmStop" id="alarmStop">STOP</button>
+  </div>
+</div>
 <script src="todo-core.js"></script>
 <script src="ui.js"></script>
 <script type="module" src="voice.js"></script>

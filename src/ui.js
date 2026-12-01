@@ -396,6 +396,88 @@ function logsSummary(date){
   const ver = L.filter(l => l.status === 'verified'), pend = L.filter(l => l.status === 'pending');
   return { date: day, logged_minutes: ver.filter(l => !cas(l)).reduce((s, l) => s + dm(l.start, l.end), 0), casual_minutes_not_counted: ver.filter(cas).reduce((s, l) => s + dm(l.start, l.end), 0), verified: ver.map(l => `${l.title} ${l.start}-${l.end}${cas(l) ? ' (casual)' : ''}`), pending: pend.map(l => `${l.title} (planned ${l.plannedStart}-${l.plannedEnd})`), skipped: L.filter(l => l.status === 'skipped').map(l => l.title), live: LOGS.data.active ? `${LOGS.data.active.title} since ${LOGS.data.active.start}` : null };
 }
+/* ------------------------------------------------------------------ Alarms: ring at the start of each planned log (Logs planner, today).
+   A popup over Miku plays the chosen alarm video on loop until STOP is pressed. */
+const ALARM = { cfg: { on: true, casual: true, volume: 0.8, pick: 'shuffle', files: [] }, ringing: null, tone: null, autoStop: 0 };
+const alarmRung = () => { try { return JSON.parse(localStorage.getItem('alarmsRung') || '{}'); } catch { return {}; } };
+function alarmMark(key){ const r = alarmRung(), t = lToday(); for (const k in r) if (r[k] !== t) delete r[k]; r[key] = t; try { localStorage.setItem('alarmsRung', JSON.stringify(r)); } catch {} }
+const lMin = hm => hm ? +hm.slice(0, 2) * 60 + +hm.slice(3, 5) : null;
+function alarmIsCasual(x){ const tags = LOGS.data.tags || {}; return (x.tag || tags[String(x.title).trim().toLowerCase()] || (LOGS_CASUAL_RX.test(x.title) ? 'casual' : 'important')) === 'casual'; }
+function alarmCheck(){
+  if (!ALARM.cfg.on) return;
+  const d = new Date(), t = lToday(), now = d.getHours() * 60 + d.getMinutes(), rung = alarmRung();
+  const due = LOGS.data.plans.filter(p => p.date === t && !p.pushed && p.start && !rung[p.id + '@' + p.start])
+    .filter(p => { const m = now - lMin(p.start); return m >= 0 && m < 2; })
+    .filter(p => { const l = LOGS.data.logs.find(x => x.planId === p.id); return !l || l.status === 'pending'; })
+    .filter(p => ALARM.cfg.casual || !alarmIsCasual(p))
+    .sort((a, b) => lMin(a.start) - lMin(b.start));
+  if (!due.length) return;
+  due.forEach(p => alarmMark(p.id + '@' + p.start));
+  const p = due[due.length - 1];
+  const next = LOGS.data.plans.filter(x => x.date === t && !x.pushed && lMin(x.start) > lMin(p.start)).sort((a, b) => lMin(a.start) - lMin(b.start))[0];
+  alarmRing({ title: p.title, start: p.start, end: p.end, casual: alarmIsCasual(p), next });
+}
+function alarmTone(on){
+  if (!on) { if (ALARM.tone) { clearInterval(ALARM.tone.iv); try { ALARM.tone.ctx.close(); } catch {} ALARM.tone = null; } return; }
+  try {
+    const ctx = new AudioContext(), beep = () => { [0, .18, .36].forEach(o => { const os = ctx.createOscillator(), g = ctx.createGain(); os.frequency.value = 880; os.type = 'square'; g.gain.setValueAtTime(0, ctx.currentTime + o); g.gain.linearRampToValueAtTime(.12 * ALARM.cfg.volume, ctx.currentTime + o + .01); g.gain.linearRampToValueAtTime(0, ctx.currentTime + o + .13); os.connect(g).connect(ctx.destination); os.start(ctx.currentTime + o); os.stop(ctx.currentTime + o + .15); }); };
+    beep(); ALARM.tone = { ctx, iv: setInterval(beep, 1200) };
+  } catch {}
+}
+function alarmRing(a){
+  alarmStop(true);
+  const files = ALARM.cfg.files, f = files.find(x => x.file === ALARM.cfg.pick) || files[Math.floor(Math.random() * files.length)];
+  $('#alarmTitle').textContent = a.title; $('#alarmKick').textContent = a.test ? 'TEST ALARM' : a.casual ? 'CASUAL · STARTING NOW' : 'STARTING NOW';
+  $('#alarmTime').textContent = a.start ? l12(a.start) + (a.end ? ' – ' + l12(a.end) : '') : '';
+  $('#alarmNext').textContent = a.next ? `Next: ${a.next.title} at ${l12(a.next.start)}` : (a.test ? 'This is what your alarm looks like. Press STOP to end it.' : '');
+  const v = $('#alarmVideo'), media = $('#alarmMedia');
+  v.onerror = () => { media.classList.add('novid'); alarmTone(true); };
+  if (f) { media.classList.toggle('novid', !f.video); v.src = f.url; v.volume = ALARM.cfg.volume; v.muted = false; v.currentTime = 0; v.play().catch(() => { media.classList.add('novid'); alarmTone(true); }); }
+  else { media.classList.add('novid'); v.removeAttribute('src'); alarmTone(true); }
+  $('#alarmPop').hidden = false; ALARM.ringing = a;
+  J.showWindow(); J.flash();
+  setTimeout(() => $('#alarmStop').focus(), 50);
+  ALARM.autoStop = setTimeout(() => alarmStop(), 10 * 60 * 1000);   // never ring all day if you're away
+  try { V.stopSpeaking && V.stopSpeaking(); } catch {}
+}
+function alarmStop(quiet){
+  clearTimeout(ALARM.autoStop); alarmTone(false);
+  const v = $('#alarmVideo'); try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+  $('#alarmPop').hidden = true; ALARM.ringing = null;
+}
+$('#alarmStop').onclick = () => alarmStop();
+J.alarms.get().then(c => { ALARM.cfg = c; renderAlarmSettings(); });
+setInterval(alarmCheck, 5000);
+function renderAlarmSettings(){
+  const c = ALARM.cfg; if (!$('#alarmRow')) return;
+  $('#alarmOn').checked = c.on; $('#alarmCasual').checked = c.casual; $('#alarmVol').value = c.volume;
+  $('#alarmVolV').textContent = Math.round(c.volume * 100) + '%'; $('#alarmState').textContent = c.on ? 'ON' : 'OFF';
+  const box = $('#alarmList'); box.innerHTML = '';
+  if (!c.files.length) { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'No alarm videos yet. Until you add one, a beeping tone plays.'; box.append(n); return; }
+  const row = (val, label, isFile) => {
+    const r = document.createElement('label'); r.className = 'ai';
+    const rb = document.createElement('input'); rb.type = 'radio'; rb.name = 'alarmPick'; rb.checked = c.pick === val || (val === 'shuffle' && !c.files.some(f => f.file === c.pick));
+    rb.onchange = async () => { ALARM.cfg = await J.alarms.set({ pick: val }); renderAlarmSettings(); };
+    const sp = document.createElement('span'); sp.textContent = label; r.append(rb, sp);
+    if (isFile) {
+      const t = document.createElement('button'); t.textContent = 'PLAY'; t.onclick = e => { e.preventDefault(); const keep = ALARM.cfg.pick; ALARM.cfg.pick = val; alarmRing({ title: 'Test alarm', test: true }); ALARM.cfg.pick = keep; };
+      const x = document.createElement('button'); x.textContent = 'REMOVE'; x.onclick = async e => { e.preventDefault(); ALARM.cfg = await J.alarms.remove(val); renderAlarmSettings(); };
+      r.append(t, x);
+    }
+    box.append(r);
+  };
+  if (c.files.length > 1) row('shuffle', 'Shuffle — a different one each time', false);
+  c.files.forEach(f => row(f.file, (f.video ? '🎬 ' : '🔊 ') + f.name, true));
+}
+if ($('#alarmRow')) {
+  $('#alarmOn').onchange = async e => { ALARM.cfg = await J.alarms.set({ on: e.target.checked }); renderAlarmSettings(); };
+  $('#alarmCasual').onchange = async e => { ALARM.cfg = await J.alarms.set({ casual: e.target.checked }); renderAlarmSettings(); };
+  let volT = 0;
+  $('#alarmVol').oninput = e => { ALARM.cfg.volume = +e.target.value; $('#alarmVolV').textContent = Math.round(ALARM.cfg.volume * 100) + '%'; const v = $('#alarmVideo'); if (ALARM.ringing) v.volume = ALARM.cfg.volume; clearTimeout(volT); volT = setTimeout(() => J.alarms.set({ volume: ALARM.cfg.volume }), 300); };
+  $('#alarmAdd').onclick = async () => { ALARM.cfg = await J.alarms.add(); renderAlarmSettings(); };
+  $('#alarmTest').onclick = () => alarmRing({ title: 'Test alarm', test: true });
+}
+
 const todoNewId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const todoCmp = (a, b) => {
   const k = t => [t.date || '9999-12-31', t.time ? TC.minutes(t.time) : 1441, -TC.TAGS[t.tag].w, t.created || 0];
