@@ -1,7 +1,4 @@
-## M.I.K.U 1.37.1: she waits for "Hey Miku" again
+## M.I.K.U 1.37.2: faster replies
 
-- **Fixed: Miku talking on her own.**
-  - After every reply she used to treat anything she heard for 8 seconds as a command, including other people and her own voice from your speakers. Each answer reopened the window, so she kept going.
-  - Now she only waits for an answer without "Hey Miku" when she actually asked you a question.
-- **She ignores her own voice:** anything that sounds like what she just said, or sound in the moment right after she stops talking, is skipped.
-- The wake log notes when she ignored her own voice or took an answer to her question.
+- **Fixed: Miku unloading her own brain.** Game mode frees the graphics card when a full-screen app is in front. It treated Miku's own window as a game because it only recognized her old name. Her next answer then had to reload the AI model first (~20 s). She now never counts herself as a game.
+- **Faster after real gaming:** when game mode has freed the graphics card, she starts reloading the model the moment she hears "Hey Miku", while you're still saying the rest.

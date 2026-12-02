@@ -237,6 +237,7 @@ function onHeard(text, direct){
     if (!woke && !followUp) { event('heard (no “Hey ' + aiName() + '”): ' + clean.slice(0, 60)); return; }
     if (!woke) { S.awaitingUntil = 0; wakeLog('answer to her question: "' + clean.slice(0, 40) + '"'); }
     if (woke && (wakeBusy || S.listening || Date.now() - lastWakeAt < 4000)) { wakeLog('speech recognition also heard the wake phrase (already handled)'); return; }
+    if (woke && S.unloaded) { S.unloaded = false; warmUp(); }
     if (woke) { lastWakeAt = Date.now(); wakeLog('HEARD by speech recognition: "' + (wm ? wm.heard : clean.split(/\s+/).slice(0, 3).join(' ')) + '"'); if (S.thinking || speaking()) interrupt(); }
     const rest = wm ? wm.rest.trim() : m ? clean.slice(m[0].length).trim() : fz !== null ? fz : clean;
     $('#heard').textContent = clean; setTimeout(() => $('#heard').textContent = '', 3000);
@@ -312,6 +313,7 @@ J.on('kws:hit', () => {
   if (talking && new RegExp('\\b' + aiName().replace(/[^\w]/g, '') + '\\b', 'i').test(V.currentText || '')) { J.kws.log && J.kws.log('ignored: she was saying her own name'); return; }   // her own voice saying her name
   if (wakeBusy || S.listening || Date.now() - lastWakeAt < 4000) { wakeLog('quick detector: already handled'); return; }
   lastWakeAt = Date.now();
+  if (S.unloaded) { S.unloaded = false; warmUp(); }      // reload the brain while you say the rest
   onWakeWord(1, talking);
 });
 J.on('kws:error', e => event('wake-phrase detector: ' + e));
@@ -1205,7 +1207,8 @@ async function checkGame(){
   if (!S.gameMode) { if (S.gaming) J.pet.set({ gaming: false }); S.gaming = false; return; }
   const f = await J.pc('foreground');
   const was = S.gaming;
-  S.gaming = !!(f.ok && f.fullscreen && f.app && !/^(jarvis|explorer|applicationframehost|searchhost|shellexperiencehost|lockapp)$/i.test(f.app));
+  // her own window (M.I.K.U / Jarvis / Electron while developing) is never a game
+  S.gaming = !!(f.ok && f.fullscreen && f.app && !/^(jarvis|m\.?i\.?k\.?u\.?|miku|electron|explorer|applicationframehost|searchhost|shellexperiencehost|lockapp|startmenuexperiencehost|textinputhost)$/i.test(String(f.app).replace(/\.exe$/i, '')));
   S.gameApp = S.gaming ? f.app : '';
   if (S.gaming !== was) J.pet.set({ gaming: S.gaming });
   if (S.gaming && !was) { event('game mode: ' + f.app); S.unloaded = false; }
@@ -1465,6 +1468,7 @@ function fillModelSelect(){
 }
 async function warmUp(){
   if (!S.ollama || !S.model) return;
+  lastAI = Date.now();                                    // game mode won't unload it again straight away
   event('loading ' + S.model + ' onto the GPU…');
   await J.ollama.chat('warm', { model: S.model, messages: [{ role:'user', content:'hi' }], keep_alive: S.gaming ? '2m' : '4h', options:{ num_ctx: S.modelSize > 11e9 ? 8192 : 16384, num_predict: 1 } });
   pollGpu();
