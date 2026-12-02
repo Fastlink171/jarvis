@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   pet: { set: inv('pet:set'), theme: t => ipcRenderer.invoke('pet:set', { theme: t }) },
   voices: { list: inv('voices:list'), openFolder: inv('voices:openFolder') },
   tts: { speak: inv('tts:speak'), abort: inv('tts:abort'), ping: inv('tts:ping'), start: inv('tts:start'), stop: inv('tts:stop'), pickDir: inv('tts:pickDir'), openLog: inv('tts:openLog') },
-  jtalk: { status: inv('jtalk:status'), speak: inv('jtalk:speak'), abort: inv('jtalk:abort'), kana: inv('jtalk:kana'), pickDir: inv('jtalk:pickDir'), openWords: inv('jtalk:openWords') },
+  jtalk: { status: inv('jtalk:status'), speak: inv('jtalk:speak'), abort: inv('jtalk:abort'), stop: inv('jtalk:stop'), kana: inv('jtalk:kana'), pickVoice: inv('jtalk:pickVoice'), openWords: inv('jtalk:openWords'), openLog: inv('jtalk:openLog') },
   custom: { get: inv('custom:get'), pick: inv('custom:pick'), clear: inv('custom:clear') },
   todo: { load: inv('todo:load'), save: inv('todo:save') },
   alarms: { get: inv('alarms:get'), set: inv('alarms:set'), add: inv('alarms:add'), remove: inv('alarms:remove') },

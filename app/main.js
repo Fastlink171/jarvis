@@ -157,7 +157,7 @@ function prepareForInstall(version) {
   try { kwsWorker && kwsWorker.terminate(); kwsWorker = null; } catch {}
   try { helper && helper.kill(); } catch {}
   try { ttsHost.shutdown(); } catch {}
-  try { jtalk.abortAll(); } catch {}
+  try { jtalkServer && jtalkServer.stop(); } catch {}
   try { tray && tray.destroy(); } catch {}
   for (const w of BrowserWindow.getAllWindows()) { try { if (w !== win) w.destroy(); } catch {} }
   setTimeout(() => { updLog('warn', 'still running 6 s after starting the update: forcing exit so the installer can continue'); app.exit(0); }, 6000);
@@ -1034,62 +1034,76 @@ app.whenReady().then(() => {
 });
 app.on('will-quit', () => ttsHost.shutdown());
 
-/* ------------------------------------------------------------------ Open JTalk Type-α voice (see jtalk.js, kana.js)
-   English is written in katakana (sound only, not translated) and spoken by the Japanese Type-α voice, speed 1.05.
-   Found automatically under %APPDATA%\Jarvis\openjtalk, Documents, Downloads, Desktop, C:\open_jtalk or Program Files,
-   or in the folder chosen with CHOOSE FOLDER. Pronunciation fixes: %APPDATA%\Jarvis\jtalk-words.json {"word":"カタカナ"} */
+/* ------------------------------------------------------------------ Open JTalk Type-α voice, Python version (jtalk.js, jtalk_server.py, kana.js)
+   English is written in katakana (sound only, not translated) and spoken by pyopenjtalk with the Type-α voice, speed 1.05.
+   Python: prefs.jtalkPython, else uv with pyopenjtalk-plus, else py/python from PATH. Voice: found under
+   %APPDATA%\Jarvis\openjtalk, Documents, Downloads, Desktop or your user folder, or picked with CHOOSE FILE.
+   Pronunciation fixes: %APPDATA%\Jarvis\jtalk-words.json {"word":"カタカナ"}. Log: %APPDATA%\Jarvis\logs\jtalk.log */
 const jtalk = require('./jtalk');
 const jtalkWordsFile = () => path.join(app.getPath('userData'), 'jtalk-words.json');
+const jtalkLogFile = () => path.join(app.getPath('userData'), 'logs', 'jtalk.log');
+function jtalkLog(m) { console.info('[jtalk]', m); try { fs.mkdirSync(path.dirname(jtalkLogFile()), { recursive: true }); fs.appendFileSync(jtalkLogFile(), new Date().toISOString() + ' ' + m + '\n'); } catch {} }
+// Python can't read inside the app package: keep a copy of the server script in the data folder
+function jtalkScript() {
+  const dst = path.join(app.getPath('userData'), 'jtalk', 'jtalk_server.py');
+  const src = fs.readFileSync(path.join(__dirname, 'jtalk_server.py'), 'utf8');
+  try { if (fs.readFileSync(dst, 'utf8') === src) return dst; } catch {}
+  fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, src, 'utf8');
+  return dst;
+}
+let jtalkServer = null;
+const jtalkSrv = () => jtalkServer || (jtalkServer = jtalk.createServer({ script: jtalkScript(), log: jtalkLog }));
 const jtalkRoots = () => {
-  const docs = app.getPath('documents'), home = os.homedir();
-  const pf = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(d => path.join(d, 'open_jtalk'));
-  return [path.join(app.getPath('userData'), 'openjtalk'), 'C:\\open_jtalk', 'C:\\OpenJTalk', ...pf, path.join(home, 'Downloads'), path.join(home, 'Desktop'), docs, home];
+  const home = os.homedir();
+  return [[path.join(app.getPath('userData'), 'openjtalk'), 3], [path.join(home, 'Downloads'), 4], [path.join(home, 'Desktop'), 4], [app.getPath('documents'), 6], [home, 3]];
 };
-let jtalkWhere = null, jtalkWordsAt = 0;
-function jtalkLocate(force) {
-  const okNow = jtalkWhere && jtalkWhere.ok && fs.existsSync(jtalkWhere.exe) && fs.existsSync(jtalkWhere.voice);
-  if (okNow && !force) return jtalkWhere;
-  if (!force && jtalkWhere && !jtalkWhere.ok && Date.now() - jtalkWhere.at < 60000) return jtalkWhere;   // searched a moment ago
-  jtalkWhere = { ...jtalk.locate(prefs, jtalkRoots()), at: Date.now() };
-  if (jtalkWhere.ok && (prefs.jtalkExe !== jtalkWhere.exe || prefs.jtalkDic !== jtalkWhere.dic || prefs.jtalkVoice !== jtalkWhere.voice)) {
-    prefs.jtalkExe = jtalkWhere.exe; prefs.jtalkDic = jtalkWhere.dic; prefs.jtalkVoice = jtalkWhere.voice; savePrefs();
-  }
-  return jtalkWhere;
+let jtalkVoiceInfo = null, jtalkWordsAt = 0;
+function jtalkVoice(force) {
+  if (!force && jtalkVoiceInfo && jtalkVoiceInfo.voice && fs.existsSync(jtalkVoiceInfo.voice)) return jtalkVoiceInfo;
+  if (!force && jtalkVoiceInfo && !jtalkVoiceInfo.voice && Date.now() - jtalkVoiceInfo.at < 60000) return jtalkVoiceInfo;   // searched a moment ago
+  jtalkVoiceInfo = { ...jtalk.findVoice(prefs, jtalkRoots()), at: Date.now() };
+  if (jtalkVoiceInfo.voice && prefs.jtalkVoice !== jtalkVoiceInfo.voice) { prefs.jtalkVoice = jtalkVoiceInfo.voice; savePrefs(); jtalkLog('voice: ' + jtalkVoiceInfo.voice); }
+  return jtalkVoiceInfo;
 }
 function jtalkWords() {   // re-read the user's pronunciation fixes when the file changes
   try { const st = fs.statSync(jtalkWordsFile()); if (st.mtimeMs !== jtalkWordsAt) { jtalkWordsAt = st.mtimeMs; jtalk.setUserWords(JSON.parse(fs.readFileSync(jtalkWordsFile(), 'utf8'))); } } catch {}
 }
 const jtalkSpeed = () => +prefs.jtalkSpeed > 0 ? +prefs.jtalkSpeed : jtalk.DEFAULT_SPEED;
-const jtalkStatus = force => { const w = jtalkLocate(force); return { ok: w.ok, error: w.error, exe: w.exe, dic: w.dic, voice: w.voice, speed: jtalkSpeed() }; };
-ipcMain.handle('jtalk:status', (e, force) => jtalkStatus(!!force));
+// status: finds the voice, and (start=true) starts Python so the first sentence doesn't wait
+async function jtalkStatus(force, start) {
+  const v = jtalkVoice(force);
+  let py = jtalkSrv().state();
+  if (start && v.voice) { const r = await jtalkSrv().ensure(prefs); py = { ...jtalkSrv().state(), error: r.ok ? '' : r.error }; }
+  const error = !v.voice ? v.error : (start && !py.running ? py.error : '');
+  return { ok: !!v.voice && (!start || py.running), error, voice: v.voice || '', speed: jtalkSpeed(), python: py.info ? `${py.info.runner} · Python ${py.info.python}` : '', running: py.running, log: jtalkLogFile() };
+}
+ipcMain.handle('jtalk:status', (e, force) => jtalkStatus(!!force, true).catch(err => ({ ok: false, error: err.message })));
 ipcMain.handle('jtalk:kana', (e, text) => { jtalkWords(); return jtalk.toKana(text); });
 ipcMain.handle('jtalk:speak', async (e, id, text) => {
   jtalkWords();
   try {
-    const r = await jtalk.speak(id, text, jtalkLocate(false), { speed: jtalkSpeed(), args: prefs.jtalkArgs });
+    const r = await jtalk.speak(jtalkSrv(), prefs, jtalkVoice(false).voice, id, text, { speed: jtalkSpeed() });
     return { ok: true, kana: r.kana, wav: new Uint8Array(r.wav.buffer, r.wav.byteOffset, r.wav.byteLength) };
   } catch (err) {
-    if (err.code !== 'cancelled' && err.code !== 'empty') console.warn('[jtalk]', err.message);
+    if (err.code !== 'cancelled' && err.code !== 'empty') jtalkLog('error: ' + err.message);
     return { ok: false, error: err.message, code: err.code || 'error' };
   }
 });
-ipcMain.handle('jtalk:abort', (e, id) => { if (id == null) jtalk.abortAll(); else jtalk.abort(id); });
-ipcMain.handle('jtalk:pickDir', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Choose the Open JTalk folder (open_jtalk.exe, dictionary and the Type-α .htsvoice)', properties: ['openDirectory'] });
+ipcMain.handle('jtalk:abort', (e, id) => jtalk.abort(id));
+ipcMain.handle('jtalk:stop', () => { if (jtalkServer) jtalkServer.stop(); return true; });
+ipcMain.handle('jtalk:pickVoice', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the Type-α voice file (.htsvoice)', properties: ['openFile'], filters: [{ name: 'HTS voice', extensions: ['htsvoice'] }] });
   if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
-  const keep = { jtalkExe: prefs.jtalkExe, jtalkDic: prefs.jtalkDic, jtalkVoice: prefs.jtalkVoice };
-  prefs.jtalkDir = r.filePaths[0]; delete prefs.jtalkExe; delete prefs.jtalkDic; delete prefs.jtalkVoice;
-  const st = jtalkStatus(true);
-  if (!st.ok) Object.assign(prefs, Object.fromEntries(Object.entries(keep).filter(([, v]) => v)));   // keep the old setup if the new folder is incomplete
-  savePrefs();
-  return { ...st, dir: prefs.jtalkDir };
+  prefs.jtalkVoice = r.filePaths[0]; savePrefs(); jtalkVoiceInfo = null;
+  return jtalkStatus(true, true);
 });
 ipcMain.handle('jtalk:openWords', () => {
   const f = jtalkWordsFile();
   if (!fs.existsSync(f)) try { fs.writeFileSync(f, JSON.stringify({ miku: 'ミク', anthony: 'アンソニー' }, null, 2)); } catch {}
   return shell.openPath(f);
 });
-app.on('will-quit', () => jtalk.abortAll());
+ipcMain.handle('jtalk:openLog', () => shell.openPath(fs.existsSync(jtalkLogFile()) ? jtalkLogFile() : path.dirname(jtalkLogFile())));
+app.on('will-quit', () => { if (jtalkServer) jtalkServer.stop(); });
 
 /* ------------------------------------------------------------------ your data: kept safe across updates
    Everything Jarvis knows about you lives in %APPDATA%\Jarvis, which installs and updates never touch.

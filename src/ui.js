@@ -1631,17 +1631,18 @@ async function checkCustomVoice(){
 const short = p => p ? p.split(/[\\/]/).slice(-2).join('\\') : '';
 function showJtalk(r){
   if (V) V.jtalkError = r.ok ? '' : (r.error || 'not set up');
-  $('#jtalkState').textContent = r.ok ? 'READY' : 'NOT FOUND';
-  $('#jtalkDir').textContent = r.ok ? short(r.voice) + ' · speed ' + (+r.speed).toFixed(2) : 'Open JTalk not found yet';
-  $('#jtalkDir').title = r.ok ? [r.exe, r.dic, r.voice].join('\n') : '';
-  $('#jtalkTxt').textContent = r.ok ? '' : (r.error || '') + ' — until then the regular voice speaks.';
+  $('#jtalkState').textContent = r.ok ? 'READY' : !r.voice ? 'VOICE NOT FOUND' : 'PYTHON NOT READY';
+  $('#jtalkDir').textContent = r.voice ? short(r.voice) + ' · speed ' + (+r.speed).toFixed(2) + (r.python ? ' · ' + r.python : '') : 'Type-α voice file not found yet';
+  $('#jtalkDir').title = [r.voice, r.python].filter(Boolean).join('\n');
+  $('#jtalkTxt').textContent = r.ok ? '' : (r.error || '') + ' — until then the regular voice speaks.' + (r.log ? ' (details: ' + r.log + ')' : '');
   syncVoiceUi();
 }
 async function checkJtalk(force){
-  $('#jtalkState').textContent = 'CHECKING';
-  const r = await J.jtalk.status(!!force).catch(e => ({ ok: false, error: e.message }));
-  showJtalk(r); event(r.ok ? 'Type-α voice ready' : 'Type-α voice: ' + r.error);
+  $('#jtalkState').textContent = 'STARTING PYTHON';
+  $('#jtalkTxt').textContent = 'Starting pyopenjtalk… the very first time it downloads (a minute or two).';
   J.jtalk.kana(renameText(testLine())).then(k => { $('#jtalkKana').textContent = k; }).catch(() => {});
+  const r = await J.jtalk.status(!!force).catch(e => ({ ok: false, error: e.message }));
+  showJtalk(r); event(r.ok ? 'Type-α voice ready (' + r.python + ')' : 'Type-α voice: ' + r.error);
   return r.ok;
 }
 
@@ -1840,12 +1841,14 @@ function wire(){
     if (v === 'custom' || v === 'jtalk' || v === 'windows') stopVoice();
     const was = S.ttsEngine; S.ttsEngine = v === 'custom' || v === 'jtalk' ? v : ''; store.set('ttsEngine', S.ttsEngine);
     if (was === 'custom' && S.ttsEngine !== 'custom') J.tts.stop();
+    if (was === 'jtalk' && S.ttsEngine !== 'jtalk') J.jtalk.stop();
     if (S.ttsEngine === 'custom') { syncVoiceUi(); checkCustomVoice(); return; }
     if (S.ttsEngine === 'jtalk') { syncVoiceUi(); checkJtalk(false).then(() => speak('Hi! Ready when you are. What are we doing today?')); return; }
     if (v !== 'windows') { S.voice = v; store.set('voice', S.voice); S.mixVoice = ''; S.mixAmt = 0; store.set('mixVoice', ''); store.set('mixAmt', 0); syncVoiceUi(); voiceChanged(); }
     else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); }
   };
-  $('#jtalkPick').onclick = async () => { const r = await J.jtalk.pickDir(); if (r.canceled) return; showJtalk(r); if (!r.ok) $('#jtalkTxt').textContent = 'That folder won’t work: ' + r.error + '.'; };
+  $('#jtalkPick').onclick = async () => { $('#jtalkState').textContent = 'STARTING PYTHON'; const r = await J.jtalk.pickVoice(); if (r.canceled) return checkJtalk(false); showJtalk(r); };
+  $('#jtalkLog').onclick = () => J.jtalk.openLog();
   $('#jtalkCheck').onclick = () => checkJtalk(true);
   $('#jtalkWords').onclick = () => J.jtalk.openWords();
   $('#mixSel').onchange = e => { S.mixVoice = e.target.value; store.set('mixVoice', S.mixVoice); if (S.mixVoice && !S.mixAmt) { S.mixAmt = .4; store.set('mixAmt', S.mixAmt); } syncVoiceUi(); };
