@@ -1,9 +1,6 @@
-## M.I.K.U 1.33.0: Open JTalk Type-α voice
+## M.I.K.U 1.34.0: updates that actually install
 
-- **New voice: Open JTalk Type-α.** Pick it in Settings → Voice. It runs on your PC at speed 1.05.
-- **English in a Japanese voice:** English replies are spelled out in Japanese sounds (katakana) and read by Type-α. Nothing is translated. Japanese text is read as is.
-  - Numbers, times, dates, temperatures and acronyms like "USB" are read out properly.
-  - Voice settings show how she will read the test line.
-  - **PRONUNCIATIONS** opens a small list where you can fix any word, e.g. `"miku": "ミク"`.
-- **Finds Open JTalk by itself** in the usual places (Downloads, Desktop, Documents, C:\open_jtalk, Program Files). If it isn't found, use **CHOOSE FOLDER** and pick the folder with `open_jtalk.exe`, the dictionary and the Type-α `.htsvoice`.
-- **Your existing voice is the fallback:** if Type-α isn't set up or fails, she uses the regular voice for that reply, so she never goes silent. All the other voices are still in the list.
+- **Fixed: downloaded updates not installing.** Before installing, she now properly shuts down everything running in the background (wake-word listener, PC-control helper, voice engines, extra windows). If she still hasn't closed after a few seconds, she is forced to close so the installer can replace her.
+- **If an install still fails,** Settings → Updates tells you. The next RESTART & UPDATE shows the installer window, so you can see what's stopping it.
+- **UPDATE LOG button** in Settings → Updates shows what happened during each download and install.
+- Includes everything from 1.33.0: the Open JTalk Type-α voice (Settings → Voice), with your regular voice as the fallback.

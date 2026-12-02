@@ -95,7 +95,7 @@ function registerHotkey() {
 }
 
 app.on('second-instance', showWindow);
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; if (updateState.state === 'ready' && autoUpdater && autoUpdater.autoInstallOnAppQuit) { updLog('info', `quitting with ${updateState.version} downloaded: installing it now`); prepareForInstall(updateState.version); } });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
 
@@ -131,11 +131,49 @@ app.whenReady().then(() => {
 
 /* ------------------------------------------------------------------ automatic updates (GitHub releases) */
 let autoUpdater = null, updateState = { state: app.isPackaged ? 'idle' : 'dev' };
-const setUpdate = st => { updateState = st; send('update:status', st); };
+const setUpdate = st => { updateState = st; send('update:status', { ...st, current: app.getVersion(), failed: !!(prefs.updateTried && prefs.updateTried.failed && st.version === prefs.updateTried.version) }); };
 const plain = n => String(Array.isArray(n) ? n.map(x => x.note || '').join('\n') : n || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<li>/gi, '• ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim();
+// Updater log: %APPDATA%\Jarvis\logs\updater.log (downloads, installs, and why an install didn't happen)
+const updLogFile = () => path.join(app.getPath('userData'), 'logs', 'updater.log');
+function updLog(level, msg) {
+  try {
+    const f = updLogFile(); fs.mkdirSync(path.dirname(f), { recursive: true });
+    try { if (fs.statSync(f).size > 512 * 1024) fs.renameSync(f, f + '.old'); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} [${level}] ${String(msg && msg.stack || msg).slice(0, 2000)}\n`);
+  } catch {}
+}
+const verCmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+// Everything that could keep the old version's files busy is stopped before the installer runs: the wake-word
+// detector (native code on a background thread), the PC-control helper, voice engines, extra windows.
+// If the app still hasn't closed after a few seconds, it is forced to exit so the installer can replace it.
+let installPrepared = false;
+function prepareForInstall(version) {
+  if (installPrepared) return; installPrepared = true;
+  const prev = prefs.updateTried && prefs.updateTried.version === version ? prefs.updateTried : null;
+  prefs.updateTried = { version, from: app.getVersion(), at: Date.now(), failed: prev ? prev.failed || 0 : 0 }; savePrefs();
+  try { snapshotData('before-' + version); } catch {}
+  quitting = true;
+  try { globalShortcut.unregisterAll(); } catch {}
+  try { kwsWorker && kwsWorker.terminate(); kwsWorker = null; } catch {}
+  try { helper && helper.kill(); } catch {}
+  try { ttsHost.shutdown(); } catch {}
+  try { jtalk.abortAll(); } catch {}
+  try { tray && tray.destroy(); } catch {}
+  for (const w of BrowserWindow.getAllWindows()) { try { if (w !== win) w.destroy(); } catch {} }
+  setTimeout(() => { updLog('warn', 'still running 6 s after starting the update: forcing exit so the installer can continue'); app.exit(0); }, 6000);
+}
 function setupUpdater() {
   if (!app.isPackaged) return;
   try { ({ autoUpdater } = require('electron-updater')); } catch (e) { updateState = { state: 'error', error: e.message }; return; }
+  autoUpdater.logger = { info: m => updLog('info', m), warn: m => updLog('warn', m), error: m => updLog('error', m), debug: () => {} };
+  // did the last update actually install?
+  const tried = prefs.updateTried;
+  if (tried) {
+    if (verCmp(app.getVersion(), tried.version) >= 0) { updLog('info', `now running ${app.getVersion()}: update from ${tried.from} installed`); delete prefs.updateTried; }
+    else { tried.failed = (tried.failed || 0) + 1; updLog('error', `the update to ${tried.version} did NOT install (try ${tried.failed}); still on ${app.getVersion()}`); }
+    savePrefs();
+  }
+  autoUpdater.on('before-quit-for-update', () => updLog('info', 'closing for the update'));
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   applyFeed();
@@ -151,6 +189,7 @@ function setupUpdater() {
   autoUpdater.on('error', e => {
     let msg = String(e && e.message || e).split('\n')[0].slice(0, 200);
     if (/\b(404|401|403)\b|not found|authentication|Bad credentials/i.test(msg)) msg = getToken() ? 'GitHub refused the update key. Paste a new key in Settings → Updates.' : 'The app’s repository is private. Paste your GitHub update key in Settings → Updates.';
+    updLog('error', String(e && e.stack || e));
     setUpdate({ state: 'error', error: msg });
   });
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
@@ -184,9 +223,18 @@ ipcMain.handle('update:setKey', async (e, key) => {
   if (autoUpdater) autoUpdater.checkForUpdates().catch(() => {});
   return { ok: true };
 });
-ipcMain.handle('update:state', () => ({ ...updateState, current: app.getVersion(), justUpdated: takeNotes(), hasKey: !!prefs.updateKey }));
+ipcMain.handle('update:state', () => ({ ...updateState, current: app.getVersion(), justUpdated: takeNotes(), hasKey: !!prefs.updateKey, failed: !!(prefs.updateTried && prefs.updateTried.failed && updateState.version === prefs.updateTried.version) }));
 ipcMain.handle('update:check', async () => { if (!autoUpdater) return updateState; try { await autoUpdater.checkForUpdates(); } catch (e) { setUpdate({ state: 'error', error: e.message }); } return updateState; });
-ipcMain.handle('update:install', () => { if (autoUpdater && updateState.state === 'ready') { snapshotData('before-' + updateState.version); quitting = true; autoUpdater.quitAndInstall(true, true); } });
+ipcMain.handle('update:install', () => {
+  if (!autoUpdater || updateState.state !== 'ready') return;
+  const v = updateState.version;
+  // a silent install that didn't take last time: this time show the installer window, so any problem is visible
+  const silent = !(prefs.updateTried && prefs.updateTried.version === v && prefs.updateTried.failed);
+  updLog('info', `installing ${v} over ${app.getVersion()} (${silent ? 'silent' : 'installer window shown: the last silent install did not take'})`);
+  prepareForInstall(v);
+  try { autoUpdater.quitAndInstall(silent, true); } catch (e) { updLog('error', 'quitAndInstall failed: ' + e.message); }
+});
+ipcMain.handle('update:openLog', () => shell.openPath(fs.existsSync(updLogFile()) ? updLogFile() : path.dirname(updLogFile())));
 function takeNotes() {
   const n = prefs.pendingNotes;
   if (n && n.version === app.getVersion()) { delete prefs.pendingNotes; savePrefs(); return n; }

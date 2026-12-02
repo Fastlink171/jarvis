@@ -1954,7 +1954,7 @@ function renderUpdate(st){
     dev: 'Updates are only checked in the installed app.', idle: aiName() + ' checks for new versions automatically.',
     checking: 'Checking for updates…', latest: 'You have the latest version.',
     downloading: `Downloading version ${st.version || ''}… ${st.percent ? st.percent + '%' : ''}`,
-    ready: `Version ${st.version} is ready. Restart to apply it.`, error: 'Update check failed: ' + (st.error || 'unknown error')
+    ready: st.failed ? `Version ${st.version} didn't install last time (you're still on ${st.current || 'the old version'}). RESTART & UPDATE will now show the installer window, so you can see what stops it.` : `Version ${st.version} is ready. Restart to apply it.`, error: 'Update check failed: ' + (st.error || 'unknown error')
   }[st.state] || '';
   if (st.state === 'ready' && updAnnounced !== st.version) {
     updAnnounced = st.version;
@@ -2034,6 +2034,7 @@ async function boot(){
   };
   $('#updKey').onkeydown = e => { if (e.key === 'Enter') $('#updKeySave').click(); };
   $('#updInstall').onclick = () => J.update.install();
+  if ($('#updLog')) $('#updLog').onclick = () => J.update.openLog();
 
   const lines = ['initialising neural interface ........ OK', 'locating AI engine ................... ', 'loading memory banks ................. ' + S.memories.length + ' ENTRIES', 'calibrating voice synthesis .......... OK', '', 'ALL SYSTEMS READY.'];
   const el = $('#bootText');
