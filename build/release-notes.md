@@ -1,12 +1,14 @@
-## M.I.K.U 1.31.0: anime voices to choose from
+## M.I.K.U 1.32.0: instant voice settings, faster speech, no more "Jarvis"
 
-- **Four Japanese anime-style voices,** found at the top of Settings → Voice:
-  - **Nezumi:** small, high, squeaky
-  - **Tebukuro:** sweet, young
-  - **Alpha:** clear, bright
-  - **Gongitsune:** soft, storybook
-
-  They speak English with a light Japanese accent. Each one downloads once the first time you pick it, then works offline.
-- **Pick a voice and hear it right away:** choosing any voice in the list now plays a short sample.
-- Picking an anime voice also sets a light pitch boost (+15%) and a half-strength Vocaloid effect. Use the Pitch and Vocaloid effect sliders to adjust from there.
-- The earlier option is still in the list as "Bella + Vocaloid effect".
+- **Voice settings apply instantly, even mid-sentence:** Speed, Pitch and Vocaloid effect now change her voice live while she's talking. Nothing is generated again when you move a slider.
+- **Change voice while she talks:** she switches to the new voice and carries on from the same point in the sentence.
+- **Test Voice works reliably:**
+  - It plays as soon as it's ready, and clicking it again stops her.
+  - Repeat tests play instantly.
+  - The test line is prepared ahead of time, so the first test is quick too.
+- **She starts talking sooner:**
+  - Audio no longer goes through extra processing before playing.
+  - Her first chunk of each reply is kept short.
+  - The voice engine warms up at start-up.
+- **Speed readout:** Settings → Voice shows how long her last sentence took to generate. The ⚡ speed report includes it too.
+- **"Jarvis" is gone:** every screen, label, tip, header bar and message now uses her name. That includes the To-Do and Logs screens.

@@ -176,7 +176,7 @@ ipcMain.handle('update:setKey', async (e, key) => {
   try {
     const r = await net.fetch(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}`, { headers: { Authorization: 'Bearer ' + key, 'User-Agent': 'Jarvis', Accept: 'application/vnd.github+json' } });
     if (r.status === 401) return { ok: false, error: 'GitHub says this key is invalid or expired.' };
-    if (r.status === 404 || r.status === 403) return { ok: false, error: 'This key can’t see the jarvis repository. Give it access to Fastlink171/jarvis with Contents: Read-only.' };
+    if (r.status === 404 || r.status === 403) return { ok: false, error: 'This key can’t see the app’s repository. Give it access to Fastlink171/jarvis with Contents: Read-only.' };
     if (!r.ok) return { ok: false, error: 'GitHub answered ' + r.status + '.' };
   } catch (err) { return { ok: false, error: 'Couldn’t reach GitHub: ' + err.message }; }
   prefs.updateKey = (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key) : Buffer.from(key)).toString('base64');

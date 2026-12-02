@@ -4,7 +4,7 @@ import { pipeline, env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import * as ort from 'onnxruntime-web';
 import { WakeDetector, CHUNK } from './wake.js';
-import { vocaloid } from './vocal-fx.js';
+import { analyze } from './vocal-fx.js';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -103,11 +103,14 @@ self.onmessage = async ({ data: m }) => {
       case 'loadVoice': result = await loadVoice(progress); break;
       case 'synth': {
         if (!tts) throw new Error('Voice is not loaded yet.');
+        const t0 = performance.now();
         const a = await synthOne(m);
-        let samples = a.audio;
-        // the Vocaloid effect runs here, off the window's thread
-        if (m.fx && m.fx.amount > 0) { try { samples = vocaloid(samples, a.sampling_rate, m.fx); } catch (e) { post({ log: 'vocaloid effect skipped: ' + (e && e.message || e) }); } }
-        result = { samples, rate: a.sampling_rate }; transfer = [samples.buffer];
+        const t1 = performance.now();
+        const samples = a.audio;
+        // what the live player needs to change pitch / speed / Vocaloid style instantly (a few ms)
+        let an = null; try { an = analyze(samples, a.sampling_rate, { question: /\?\s*$/.test(m.text) }); } catch (e) { post({ log: 'voice analysis skipped: ' + (e && e.message || e) }); }
+        result = { samples, rate: a.sampling_rate, an, ms: Math.round(t1 - t0), msAn: Math.round(performance.now() - t1) };
+        transfer = [samples.buffer].concat(an ? [an.f0.buffer, an.note.buffer, an.marks.buffer] : []);
         break;
       }
       case 'wakeInit': {

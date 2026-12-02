@@ -1,5 +1,5 @@
 // Mic, voice activity detection and audio playback run here (cheap). The speech models run in two
-// background workers (see voice-worker.js) so the window stays smooth while Jarvis listens and talks.
+// background workers (see voice-worker.js) so the window stays smooth while she listens and talks.
 
 const V = {
   hearingReady: false, hearingModel: null, hearingDevice: null,
@@ -219,7 +219,15 @@ function splitSentences(text) {
     for (const piece of sn.split(/(?<=,)\s+|\s+(?=(?:and|but|so|because|which|while|although)\s)/)) { if ((c + ' ' + piece).length > 90 && c.length > 30) { fin.push(c.trim()); c = piece; } else c = c ? c + ' ' + piece : piece; }
     if (c.trim()) fin.push(c.trim());
   }
-  return fin.filter(s => /[\p{L}\p{N}]/u.test(s));
+  const res = fin.filter(s => /[\p{L}\p{N}]/u.test(s));
+  // the first piece decides how soon she starts talking: keep it short (a clause, or ~6 words)
+  if (res.length && res[0].length > 48) {
+    const f = res[0], c = f.search(/,\s/);
+    let cut = c >= 12 && c <= 60 ? c + 1 : -1;
+    if (cut < 0) { const w = f.split(' '); if (w.length > 9) cut = w.slice(0, 6).join(' ').length; }
+    if (cut > 0) res.splice(0, 1, f.slice(0, cut).trim(), f.slice(cut).trim());
+  }
+  return res;
 }
 
 // opts: { engine: 'kokoro'|'custom'|'windows', voice, speed, winVoice, rate, pitch, customUrl }
@@ -245,15 +253,22 @@ async function runQueue() {
     const item = queue.shift();
     if (item.gen !== genId) { item.done && item.done(); continue; }
     setSpeaking(true);
-    V.currentText = item.text;
+    V.currentText = item.text; current = item;
     try {
       if (item.audioP) {
-        const audio = await item.audioP;
-        if (audio === SKIP) { /* custom voice unavailable: the error is already shown */ }
-        else if (audio && item.gen === genId) await play(audio);
-        else if (!audio && item.gen === genId) await speakWindows(item.text, item.opts);
+        let audio = await item.audioP, from = 0;
+        for (;;) {
+          if (audio === SKIP) break;                  // custom voice unavailable: the error is already shown
+          if (item.gen !== genId) break;
+          if (!audio) { await speakWindows(item.text, item.opts); break; }
+          await play(audio, from);
+          // the voice was changed while this sentence played: carry on from the same spot in the new voice
+          if (item.restart != null && item.gen === genId) { from = item.restart; item.restart = null; audio = await item.audioP; continue; }
+          break;
+        }
       } else await speakWindows(item.text, item.opts);
     } catch (e) { V.log('voice error: ' + e.message); try { await speakWindows(item.text, item.opts); } catch {} }
+    current = null;
     item.done && item.done();
   }
   V.currentText = '';
@@ -262,22 +277,21 @@ async function runQueue() {
   clearTimeout(stickyTimer); if (stickyFallback) stickyTimer = setTimeout(() => { if (!qRunning && !queue.length) stickyFallback = noFallback = false; }, 2500);
 }
 const synthCache = new Map();
+let current = null;
 function synth(item) {
-  // pitch is applied when playing (faster playback = higher), so render slower by the same amount to keep the pace
-  const total = Math.max(.8, Math.min(2, +item.opts.kpitch || 1)) * (+item.opts.basePitch || 1);
-  const fxAmt = Math.max(0, Math.min(1, +item.opts.vfx || 0));
-  // Vocaloid on: the player only speeds up a little (a younger, smaller voice: Vocaloid's "gender factor");
-  // the rest of the pitch comes from the effect, which keeps her voice natural while moving the notes.
-  // Off: the whole pitch change comes from playing faster, as before.
-  const pitch = fxAmt > 0 ? Math.min(total, 1.12) : total, speed = (item.opts.speed || 1) / pitch;
-  const fx = fxAmt > 0 ? { amount: fxAmt, pitch: total, formant: pitch, question: /\?\s*$/.test(item.text) } : null;
+  const speed = Math.max(0.5, Math.min(2, +item.opts.speed || 1));
   const blend = item.opts.blend && item.opts.blend.voice && item.opts.blend.amount > 0 ? item.opts.blend : null;
-  const key = (item.opts.voice || 'bm_george') + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + (fx ? fx.amount + ':' + total : '') + '|' + item.text;
-  if (synthCache.has(key)) { const c = synthCache.get(key); return Promise.resolve({ samples: c.samples.slice(), rate: c.rate, pitch }); }
-  return mouth('synth', { text: item.text, voice: item.opts.voice || 'bm_george', speed, blend, fx }).then(a => {
-    a.pitch = pitch;
-    if (item.text.length <= 24) { synthCache.set(key, { samples: a.samples.slice(), rate: a.rate }); if (synthCache.size > 40) synthCache.delete(synthCache.keys().next().value); }
-    return a;
+  const voice = item.opts.voice || 'bm_george';
+  const key = voice + '|' + speed + '|' + (blend ? blend.voice + ':' + blend.amount : '') + '|' + item.text;
+  const hit = synthCache.get(key);
+  if (hit) return Promise.resolve({ ...hit, cached: true });
+  return mouth('synth', { text: item.text, voice, speed, blend }).then(a => {
+    const clip = { samples: a.samples, rate: a.rate, an: a.an, synthSpeed: speed, voice };
+    V.lastSynth = { ms: a.ms, msAn: a.msAn, sec: a.samples.length / a.rate, chars: item.text.length, at: Date.now() };
+    V.onSynth && V.onSynth(V.lastSynth);
+    // keep recent sentences, so tests, previews and repeated phrases are instant
+    if (item.text.length <= 160) { synthCache.set(key, clip); if (synthCache.size > 40) synthCache.delete(synthCache.keys().next().value); }
+    return clip;
   });
 }
 // Custom trained voice: a local TTS server reached through the main process (app/tts.js), one sentence at a time and
@@ -292,8 +306,7 @@ function synthCustom(item) {
     const r = await window.jarvis.tts.speak('t' + (++ttsSeq), item.text, { url: item.opts.customUrl });
     if (!r.ok) { if (r.code === 'cancelled') return null; const e = new Error(r.error); e.code = r.code; throw e; }
     if (item.gen !== genId) return null;
-    if (!playCtx) playCtx = new AudioContext();
-    const w = r.wav, a = await playCtx.decodeAudioData(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
+    const w = r.wav, a = await outCtx().decodeAudioData(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
     if (V.customError) { V.customError = ''; V.onCustomOk && V.onCustomOk(); }
     return { samples: a.getChannelData(0), rate: a.sampleRate, pitch: 1 };
   });
@@ -310,25 +323,82 @@ function customFailed(e) {
 }
 function prepare(texts, opts = {}) { return Promise.all(texts.map(text => synth({ text, opts }).catch(() => null))); }
 let endCurrent = null;   // finishes whatever is playing right now (used when speech is stopped)
-function play({ samples, rate, pitch }) {
+// one audio context at the voice's own rate, plus the live player (app/renderer/voice-worklet.js)
+let liveNode = null, liveReady = null, clipSeq = 0, liveEnd = null;
+V.live = { speed: 1, pitch: 1, fx: 0 };
+function outCtx() { if (!playCtx) { try { playCtx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' }); } catch { playCtx = new AudioContext(); } } if (playCtx.state !== 'running') playCtx.resume().catch(() => {}); return playCtx; }
+function livePlayer() {
+  if (liveReady) return liveReady;
+  liveReady = (async () => {
+    const c = outCtx();
+    await c.audioWorklet.addModule(new URL('./voice-worklet.js', location.href).href);
+    liveNode = new AudioWorkletNode(c, 'miku-voice', { numberOfInputs: 0, outputChannelCount: [2] });
+    liveNode.connect(c.destination);
+    liveNode.port.onmessage = ({ data: m }) => {
+      if (m.type === 'level') { V.outLevel = Math.min(1, m.v * 6); V.livePos = m.pos; }
+      else if (m.type === 'end' && liveEnd && liveEnd.id === m.id) { const f = liveEnd.finish; liveEnd = null; f(); }
+    };
+    sendLive();
+    return liveNode;
+  })().catch(e => { V.log('live voice player unavailable, using the basic player: ' + e.message); liveReady = Promise.resolve(null); return null; });
+  return liveReady;
+}
+// her live voice settings: change any of these and you hear it within a few hundredths of a second, mid-sentence
+function liveParams() {
+  const L = V.live, pitch = Math.max(0.6, Math.min(2.2, +L.pitch || 1)), fx = Math.max(0, Math.min(1, +L.fx || 0));
+  // a higher voice is also a "smaller" voice: raise the formants part of the way (Vocaloid's gender factor)
+  const formant = Math.max(0.8, Math.min(1.35, Math.pow(pitch, 0.35) * (1 + 0.06 * fx)));
+  return { speed: Math.max(0.5, Math.min(2, +L.speed || 1)), pitch, fx, formant };
+}
+function sendLive() { if (liveNode) liveNode.port.postMessage({ type: 'params', params: liveParams() }); }
+function setLive(p) { Object.assign(V.live, p); sendLive(); }
+function play(audio, from = 0) {
+  if (audio.an) return livePlayer().then(node => node ? playLive(node, audio, from) : playBuffer(audio));
+  return playBuffer(audio);
+}
+function playLive(node, audio, from) {
   return new Promise(res => {
-    if (!playCtx) playCtx = new AudioContext();
-    if (playCtx.state !== 'running') playCtx.resume().catch(() => {});
-    const buf = playCtx.createBuffer(1, samples.length, rate);
+    const id = ++clipSeq;
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(guard); V.outLevel = 0; if (endCurrent === stop) endCurrent = null; if (liveEnd && liveEnd.id === id) liveEnd = null; res(); };
+    const stop = () => { node.port.postMessage({ type: 'stop' }); finish(); };
+    // safety net: never wait forever, even at the slowest speed
+    const guard = setTimeout(finish, audio.samples.length / audio.rate / 0.4 * 1000 + 3000);
+    liveEnd = { id, finish }; endCurrent = stop;
+    outCtx();
+    node.port.postMessage({ type: 'clip', id, samples: audio.samples, an: audio.an, synthSpeed: audio.synthSpeed || 1, startFrac: from });
+  });
+}
+// basic player: the custom voice server's audio, or if the live player can't start
+function playBuffer({ samples, rate, pitch }) {
+  return new Promise(res => {
+    const c = outCtx();
+    const buf = c.createBuffer(1, samples.length, rate);
     buf.copyToChannel(samples, 0);
-    const src = playCtx.createBufferSource(); src.buffer = buf; if (pitch && pitch !== 1) src.playbackRate.value = pitch;
-    const an = playCtx.createAnalyser(); an.fftSize = 256; const data = new Uint8Array(an.frequencyBinCount);
-    src.connect(an); an.connect(playCtx.destination);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const pr = pitch || (rate === 24000 ? liveParams().pitch : 1); if (pr !== 1) src.playbackRate.value = pr;
+    const an = c.createAnalyser(); an.fftSize = 256; const data = new Uint8Array(an.frequencyBinCount);
+    src.connect(an); an.connect(c.destination);
     playing = src;
     const iv = setInterval(() => { an.getByteFrequencyData(data); let s = 0; for (const v of data) s += v; V.outLevel = Math.min(1, s / data.length / 60); }, 50);
     let done = false;
     const finish = () => { if (done) return; done = true; clearInterval(iv); clearTimeout(guard); V.outLevel = 0; if (playing === src) playing = null; if (endCurrent === finish) endCurrent = null; res(); };
-    // if the sound device stalls, don't wait forever
-    const guard = setTimeout(finish, samples.length / rate / (pitch || 1) * 1000 + 2500);
-    src.onended = finish; endCurrent = finish;
+    const guard = setTimeout(finish, samples.length / rate / pr * 1000 + 2500);
+    src.onended = finish; endCurrent = () => { try { src.stop(); } catch {} finish(); };
     src.start();
   });
 }
+// the voice itself was changed: re-render what's still to come, and switch the sentence she's on right now
+function revoice(opts) {
+  for (const it of queue) if (it.gen === genId && it.opts.engine !== 'custom' && it.opts.engine !== 'windows') { it.opts = opts; it.audioP = synth(it).catch(() => null); }
+  const c = current;
+  if (c && c.gen === genId && liveEnd && endCurrent) {
+    c.opts = opts; c.restart = V.livePos || 0; c.audioP = synth(c).catch(() => null);
+    endCurrent();
+  }
+}
+// load the voice and run it once, so her first real sentence doesn't pay the start-up cost
+function prewarm(opts) { if (!V.voiceReady) return Promise.resolve(); livePlayer(); return synth({ text: 'Okay.', opts }).catch(() => {}); }
 function speakWindows(text, opts) {
   return new Promise(res => {
     if (!('speechSynthesis' in window)) return res();
@@ -357,6 +427,6 @@ function stopSpeaking() {
 
 // self-test of the speech runtime (used by diagnostics)
 function selfTest(bytes, device = 'wasm') { return ear('selfTest', { bytes, device }); }
-Object.assign(V, { selfTest, setWakeWord, prepare, loadHearing, transcribe, startMic, stopMic, listenOnce, cancelListen, setContinuous, loadVoice, listVoices, speak, stopSpeaking, splitSentences, MALE_VOICES });
+Object.assign(V, { setLive, revoice, prewarm, selfTest, setWakeWord, prepare, loadHearing, transcribe, startMic, stopMic, listenOnce, cancelListen, setContinuous, loadVoice, listVoices, speak, stopSpeaking, splitSentences, MALE_VOICES });
 window.JarvisVoice = V;
 window.dispatchEvent(new Event('jarvis-voice-ready'));

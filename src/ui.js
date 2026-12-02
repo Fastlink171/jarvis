@@ -113,6 +113,8 @@ function renderCounters(){
 
 /* ============================================================ voice wrappers */
 function voiceOpts(){ return { engine: S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? 'kokoro' : 'windows', customUrl: S.customUrl, voice: S.voice, speed: S.rate, rate: S.rate, pitch: 0.9, kpitch: S.kpitch, vfx: S.vfx, basePitch: (myVoices.find(v => v.id === S.voice) || {}).pitch || 1, blend: S.mixVoice && S.mixAmt > 0 ? { voice: S.mixVoice, amount: S.mixAmt } : null }; }
+// her live voice settings go straight to the player: they apply instantly, even mid-sentence
+function pushLive(){ if (V && V.setLive) V.setLive({ speed: S.rate, pitch: S.kpitch * ((myVoices.find(v => v.id === S.voice) || {}).pitch || 1), fx: S.vfx }); }
 function speak(text){
   if (!text || !V) return Promise.resolve();
   text = renameText(String(text));
@@ -198,13 +200,13 @@ function applyName(){
   const sub = isJarvis() ? 'JUST A RATHER VERY INTELLIGENT SYSTEM' : 'PERSONAL ASSISTANT · RUNS ON THIS PC';
   document.querySelectorAll('.logo').forEach(l => { l.firstChild.textContent = logo; const sm = l.querySelector('small'); if (sm) sm.textContent = sub; });
   document.title = n;
-  const tb = document.querySelector('.todoBar span'); if (tb) tb.textContent = logo;
+  document.querySelectorAll('.todoBar span:first-child').forEach(tb => { tb.textContent = logo; });
   const wp = document.getElementById('wakePill'); if (wp) { wp.childNodes.forEach(c => { if (c.nodeType === 3 && /HEY/.test(c.textContent)) c.textContent = 'HEY ' + up + ' '; }); wp.title = `Listen for “Hey ${n}” all the time (even in games). Everything stays on this PC.`; }
   const ni = document.getElementById('nameIn'); if (ni) ni.placeholder = `What should ${n} call you?`;
   J.setPrefs({ aiName: n });
-  if (!renameObs) { renameObs = watchRename(document); const fr = document.getElementById('todoFrame'); if (fr) fr.addEventListener('load', () => { try { watchRename(fr.contentDocument); } catch {} }); }
+  if (!renameObs) { renameObs = watchRename(document); for (const id of ['todoFrame', 'logsFrame']) { const fr = document.getElementById(id); if (fr) fr.addEventListener('load', () => { try { watchRename(fr.contentDocument); } catch {} }); } }
   else renameTree(document.body);
-  try { renameTree(document.getElementById('todoFrame').contentDocument.body); } catch {}
+  for (const id of ['todoFrame', 'logsFrame']) { try { renameTree(document.getElementById(id).contentDocument.body); } catch {} }
 }
 const YES = /^(yes|yeah|yep|do it|go ahead|proceed|confirm|run it|affirmative|sure|ok|okay|execute|please do)\b/i;
 const NO  = /^(no|nope|cancel|stop|abort|negative|don'?t|never mind|nevermind)\b/i;
@@ -244,7 +246,7 @@ async function setWake(on){
     await stopKws();
     await V.setContinuous(false).catch(() => {});
     await V.setWakeWord(on, onWakeWord);
-    if (on) event('listening for “Hey Jarvis”');
+    if (on) event('listening for “Hey ' + aiName() + '”');
   } catch (e) {
     event('wake word detector failed (' + e.message + '), using speech recognition instead');
     if (V.hearingReady) {
@@ -1274,6 +1276,7 @@ function perfFinish(){
   parts.push('reading ' + f(p.promptMs) + ' (' + p.promptTok + ' tok)');
   if (tps) parts.push('writing ' + tps + ' tok/s');
   if (p.audio != null) parts.push('voice starts ' + f(p.audio - p.t0));
+  if (V && V.lastSynth && Date.now() - V.lastSynth.at < 60000) parts.push('voice render ' + f(V.lastSynth.ms) + ' for ' + V.lastSynth.sec.toFixed(1) + ' s of speech');
   event('speed: ' + parts.join(' · '));
   const chip = $('#tbSpeed'); if (chip) { const v = p.audio != null ? p.audio - p.t0 : p.first != null ? p.first - p.t0 : p.total; chip.querySelector('b').textContent = f(v); chip.classList.toggle('warn', v > 6000); chip.classList.toggle('on', v <= 6000); chip.title = 'Last reply: ' + parts.join(' · '); }
 }
@@ -1426,7 +1429,7 @@ async function loadModelInfo(){
   const m = S.models.find(x => x.name === S.model); S.modelSize = m ? m.size : 0;
   const r = await J.ollama.show(S.model);
   S.caps = r.ok ? r.capabilities : ['completion'];
-  $('#modelInfo').textContent = S.model ? `${(S.modelSize / 1073741824).toFixed(1)} GB · ${S.caps.includes('tools') ? 'can use tools (web, PowerShell, files)' : 'NO TOOL SUPPORT — Jarvis can only chat with this model'}${S.caps.includes('thinking') ? ' · supports deep thinking' : ''}` : '';
+  $('#modelInfo').textContent = S.model ? `${(S.modelSize / 1073741824).toFixed(1)} GB · ${S.caps.includes('tools') ? 'can use tools (web, PowerShell, files)' : 'NO TOOL SUPPORT — ' + aiName() + ' can only chat with this model'}${S.caps.includes('thinking') ? ' · supports deep thinking' : ''}` : '';
 }
 function fillModelSelect(){
   const sel = $('#modelSel'); sel.innerHTML = '';
@@ -1459,7 +1462,7 @@ async function runSetup(force){
   if (ok) { stepState('#stOllama', 'ok'); $('#stOllamaTxt').textContent = 'Ollama is running. It uses your graphics card automatically.'; $('#stOllamaActs').style.display = 'none'; }
   else {
     stepState('#stOllama', 'now');
-    $('#stOllamaTxt').innerHTML = 'Jarvis thinks with <b style="color:var(--acc2)">Ollama</b>, a free program that runs AI models on your graphics card. Download it, run the installer, then come back — Jarvis notices automatically.';
+    $('#stOllamaTxt').innerHTML = esc(aiName()) + ' thinks with <b style="color:var(--acc2)">Ollama</b>, a free program that runs AI models on your graphics card. Download it, run the installer, then come back — ' + esc(aiName()) + ' notices automatically.';
     $('#stOllamaActs').style.display = '';
     J.ollama.start();
   }
@@ -1519,7 +1522,7 @@ async function loadVoiceModels(fromSetup){
       .catch(e => { V.hearingLoading = false; tb('#tbEar', 'FAILED', 'off'); event('hearing failed: ' + e.message); throw e; }));
   }
   const voiceTask = () => V.loadVoice(fromSetup ? progressTracker('#voiceProg i', '#voiceTxt', 'Voice') : null)
-    .then(() => { fillVoiceSelect(); event('voice ready'); V.prepare(ackList(), voiceOpts()); })
+    .then(() => { fillVoiceSelect(); pushLive(); event('voice ready'); V.prewarm(voiceOpts()).then(() => { prepTest(); return V.prepare(ackList(), voiceOpts()); }); })
     .catch(e => { tb('#tbVoice', 'WINDOWS', 'warn'); event('neural voice failed, using Windows voice: ' + e.message); throw e; });
   if (!V.voiceReady) { tb('#tbVoice', 'LOADING', 'warn'); }
   try {
@@ -1537,6 +1540,15 @@ const VOICE_NOTES = { af_heart:'warm, natural', af_bella:'bright, upbeat', af_ni
 // Runs on the built-in voice engine on this PC; it isn't a copy of any real singer or character.
 const ANIME_PRESET = { voice: 'af_bella', mixVoice: '', mixAmt: 0, kpitch: 1.75, rate: 1.04, vfx: 0.9 };
 const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && !S.mixVoice && S.vfx > 0;
+// a new voice: if she's talking, she switches mid-sentence; if not, she says a short line in it
+const testLine = () => `${greeting()}! All systems are online. What are we doing today?`;
+// render the test line ahead of time, so pressing TEST VOICE plays at once
+function prepTest(){ if (V && V.voiceReady && S.ttsEngine !== 'custom') V.prepare(V.splitSentences(renameText(testLine())), voiceOpts()); }
+function voiceChanged(){
+  pushLive();
+  if (V && V.speaking && S.ttsEngine !== 'custom') V.revoice(voiceOpts());
+  else { stopVoice(); speak('Hi! Ready when you are. What are we doing today?').then(prepTest); }
+}
 function useAnimeVoice(){
   const was = S.ttsEngine; Object.assign(S, ANIME_PRESET, { ttsEngine: '' });
   ['voice', 'mixVoice', 'mixAmt', 'kpitch', 'rate', 'ttsEngine', 'vfx'].forEach(k => store.set(k, S[k]));
@@ -1580,6 +1592,7 @@ function fillVoiceSelect(){
   syncVoiceUi();
 }
 function syncVoiceUi(){
+  pushLive();
   const custom = S.ttsEngine === 'custom';
   const kok = !!(V && V.voiceReady) && !custom && $('#voiceSel').value !== 'windows';
   $('#customRow').hidden = !custom;
@@ -1798,26 +1811,25 @@ function wire(){
   $('#moreModels').onclick = () => { $('#modal').classList.remove('show'); runSetup(true).then(watchSetup); };
   $('#rerunSetup').onclick = $('#moreModels').onclick;
   $('#deep').checked = S.deep; $('#deep').onchange = e => { S.deep = e.target.checked; store.set('deep', S.deep); };
-  $('#voiceSel').onchange = e => { stopVoice(); if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); speak('Hi! This is my new voice. How do I sound?'); return; } const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); if (S.voice.startsWith('jp:')) { S.kpitch = 1.15; S.vfx = 0.5; S.mixVoice = ''; S.mixAmt = 0; ['kpitch', 'vfx', 'mixVoice', 'mixAmt'].forEach(k => store.set(k, S[k])); } syncVoiceUi(); speak('Hi! Ready when you are. What are we doing today?'); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
+  $('#voiceSel').onchange = e => { if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); voiceChanged(); return; } if (e.target.value === 'custom' || e.target.value === 'windows') stopVoice(); const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); S.mixVoice = ''; S.mixAmt = 0; store.set('mixVoice', ''); store.set('mixAmt', 0); syncVoiceUi(); voiceChanged(); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
   $('#mixSel').onchange = e => { S.mixVoice = e.target.value; store.set('mixVoice', S.mixVoice); if (S.mixVoice && !S.mixAmt) { S.mixAmt = .4; store.set('mixAmt', S.mixAmt); } syncVoiceUi(); };
   $('#mixAmt').oninput = e => { S.mixAmt = +e.target.value; store.set('mixAmt', S.mixAmt); syncVoiceUi(); };
   $('#vfx').oninput = e => { S.vfx = +e.target.value; store.set('vfx', S.vfx); syncVoiceUi(); };
-  $('#vfx').onchange = () => { stopVoice(); speak('Hi! This is how I sound now.'); };
   $('#kpitch').oninput = e => { S.kpitch = +e.target.value; store.set('kpitch', S.kpitch); syncVoiceUi(); };
   $('#voicePrev').onclick = () => { stopVoice(); speak(pick(['Hello. This is how I sound now.', 'Ready when you are. What are we doing today?', 'All systems online. How do I sound?'])); };
   $('#voiceFolder').onclick = () => J.voices.openFolder();
   $('#customCheck').onclick = async () => { await J.tts.stop(true); checkCustomVoice(); };
   $('#customPick').onclick = async () => { const r = await J.tts.pickDir(S.customUrl); if (r.canceled) return; showCustom(r); if (!r.ok) $('#customTxt').textContent = 'That folder won’t work: ' + r.error + '.'; };
   J.voices.list().then(v => { myVoices = v || []; fillVoiceSelect(); }).catch(() => {});
-  $('#voiceReset').onclick = () => { Object.assign(S, { voice:'bm_george', mixVoice:'', mixAmt:0, kpitch:1, rate:1, ttsEngine:'', vfx:0 }); ['voice','mixVoice','mixAmt','kpitch','rate','ttsEngine','vfx'].forEach(k => store.set(k, S[k])); $('#rate').value = 1; $('#rateV').textContent = '1.00'; fillVoiceSelect(); };
+  $('#voiceReset').onclick = () => { useAnimeVoice(); fillVoiceSelect(); voiceChanged(); };
   $('#rate').value = S.rate; const showR = () => $('#rateV').textContent = (+S.rate).toFixed(2); showR();
-  $('#rate').oninput = e => { S.rate = +e.target.value; store.set('rate', S.rate); showR(); };
+  $('#rate').oninput = e => { S.rate = +e.target.value; store.set('rate', S.rate); showR(); pushLive(); };
   $('#testVoice').onclick = e => {
     const b = e.currentTarget; b.blur();
     if (b.dataset.playing) { stopVoice(); return; }                       // second click while she talks = stop
     b.dataset.playing = '1'; b.textContent = '■ STOP TEST';
     stopVoice();
-    speak(`${greeting()}! All systems are online. What are we doing today?`).finally(() => { delete b.dataset.playing; b.textContent = 'TEST VOICE'; });
+    speak(testLine()).finally(() => { delete b.dataset.playing; b.textContent = 'TEST VOICE'; });
   };
   $('#earSel').value = S.ear; $('#earSel').onchange = e => { S.ear = e.target.value; store.set('ear', S.ear); if (V) { V.hearingReady = false; loadVoiceModels(false); } };
   $('#sens').value = S.sens; const showS = () => $('#sensV').textContent = Math.round(S.sens * 100) + '%'; showS();
@@ -1880,6 +1892,7 @@ function attachVoice(){
   V.sensitivity = S.sens;
   V.log = m => event(m);
   V.onLevel = lv => { S.micLv = lv; };
+  V.onSynth = st => { const el = $('#voiceStat'); if (el) el.textContent = `Last sentence: ${st.sec.toFixed(1)} s of speech made in ${(st.ms / 1000).toFixed(2)} s (${(st.sec / Math.max(0.05, st.ms / 1000)).toFixed(1)}× faster than real time).`; };
   V.onSpeakingChange = on => { if (on && PERF.cur && PERF.cur.audio == null && PERF.cur.sent != null) PERF.cur.audio = performance.now(); setState(); };
   V.onCustomError = V.onCustomOk = () => syncVoiceUi();
   V.onVadState = st => { if (st === 'recording') $('#state').textContent = 'listening'; else setState(); };
@@ -1899,7 +1912,7 @@ function renderUpdate(st){
   const t = $('#updTxt'), ib = $('#updInstall');
   ib.style.display = st.state === 'ready' ? '' : 'none';
   t.textContent = {
-    dev: 'Updates are only checked in the installed app.', idle: 'Jarvis checks for new versions automatically.',
+    dev: 'Updates are only checked in the installed app.', idle: aiName() + ' checks for new versions automatically.',
     checking: 'Checking for updates…', latest: 'You have the latest version.',
     downloading: `Downloading version ${st.version || ''}… ${st.percent ? st.percent + '%' : ''}`,
     ready: `Version ${st.version} is ready. Restart to apply it.`, error: 'Update check failed: ' + (st.error || 'unknown error')
@@ -1911,8 +1924,8 @@ function renderUpdate(st){
     box.innerHTML = `${st.notes ? `<div class="cmd" style="color:var(--ink)">${esc(st.notes.slice(0, 600))}</div>` : ''}<div class="acts"><button class="btn">RESTART NOW</button><button class="btn no">LATER</button></div>`;
     const [go, later] = box.querySelectorAll('button');
     go.onclick = () => J.update.install();
-    later.onclick = () => { box.querySelector('.acts').innerHTML = '<span class="muted" style="font-size:8.5px;letter-spacing:.2em">INSTALLS NEXT TIME JARVIS CLOSES</span>'; };
-    addMsg('sys', `Jarvis ${st.version} is ready.`, box);
+    later.onclick = () => { box.querySelector('.acts').innerHTML = '<span class="muted" style="font-size:8.5px;letter-spacing:.2em">INSTALLS NEXT TIME ' + esc(aiName().toUpperCase()) + ' CLOSES</span>'; };
+    addMsg('sys', `${aiName()} ${st.version} is ready.`, box);
     if (!S.thinking && !speaking()) speak('Sir, an update is ready. Restart me whenever convenient.');
   }
 }
@@ -1936,7 +1949,7 @@ function greet(){
   addMsg('sys', `${isJarvis() ? 'J.A.R.V.I.S.' : aiName()} online. Brain: ${S.model || 'none'}. Welcome back, ${userName()}.`);
   const line = S.ollama && S.model ? `${greeting()}${name}. All systems online.` + (S.memories.length ? ` I remember ${S.memories.length} thing${S.memories.length > 1 ? 's' : ''} about you.` : '') : `${greeting()}${name}. My brain isn’t set up yet — Settings will walk you through it.`;
   reply(line);
-  if (!S.info.login && !store.get('askedLogin', false)) { store.set('askedLogin', true); addMsg('sys', 'Tip: Settings → “Start Jarvis with Windows” keeps me ready at all times. Press Ctrl+Shift+J from any app to talk.'); }
+  if (!S.info.login && !store.get('askedLogin', false)) { store.set('askedLogin', true); addMsg('sys', 'Tip: Settings → “Start ' + aiName() + ' with Windows” keeps me ready at all times. Press Ctrl+Shift+J from any app to talk.'); }
 }
 async function boot(){
   wire();
@@ -1969,7 +1982,7 @@ async function boot(){
   $('#dataBackup').onclick = async () => {
     mirror.save(); TODO && TODO.tasks && await J.todo.save(TODO.tasks); await sleep(900);
     const r = await J.data.backupNow();
-    $('#dataTxt').textContent = r && r.ok ? 'Backed up just now. Jarvis keeps the 10 most recent backups.' : 'Could not write the backup. Check that the drive has free space.';
+    $('#dataTxt').textContent = r && r.ok ? 'Backed up just now. ' + aiName() + ' keeps the 10 most recent backups.' : 'Could not write the backup. Check that the drive has free space.';
   };
   $('#dataOpen').onclick = () => J.data.openFolder();
   $('#updKeySave').onclick = async () => {
@@ -1977,7 +1990,7 @@ async function boot(){
     $('#updKeyTxt').textContent = k ? 'Checking the key with GitHub…' : 'Removing key…';
     const r = await J.update.setKey(k);
     $('#updKey').value = '';
-    if (r.ok) { showKey(!r.cleared); $('#updKeyTxt').textContent = r.cleared ? 'Key removed.' : 'Key works and is saved. Jarvis will use it to check for updates.'; event(r.cleared ? 'update key removed' : 'update key saved'); }
+    if (r.ok) { showKey(!r.cleared); $('#updKeyTxt').textContent = r.cleared ? 'Key removed.' : 'Key works and is saved. ' + aiName() + ' will use it to check for updates.'; event(r.cleared ? 'update key removed' : 'update key saved'); }
     else $('#updKeyTxt').textContent = r.error;
   };
   $('#updKey').onkeydown = e => { if (e.key === 'Enter') $('#updKeySave').click(); };

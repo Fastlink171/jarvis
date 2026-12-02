@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net">
-<title>Jarvis</title>
+<title>Miku</title>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@1,800&family=JetBrains+Mono:wght@400;600&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,7 +13,7 @@
 
 <div class="boot" id="boot">
   <div class="bootBox">
-    <div class="logo">J.A.R.V.I.S<small>JUST A RATHER VERY INTELLIGENT SYSTEM</small></div>
+    <div class="logo">M.I.K.U<small>PERSONAL ASSISTANT · RUNS ON THIS PC</small></div>
     <pre id="bootText"></pre>
   </div>
 </div>
@@ -21,7 +21,7 @@
 <!-- first-run setup -->
 <div class="setup" id="setup">
   <div class="setupBox">
-    <h2>J.A.R.V.I.S<small>FIRST-TIME SETUP · EVERYTHING RUNS ON THIS PC</small></h2>
+    <h2>M.I.K.U<small>FIRST-TIME SETUP · EVERYTHING RUNS ON THIS PC</small></h2>
 
     <div class="step" id="stOllama"><i>1</i><div>
       <h3>AI engine (Ollama)</h3>
@@ -34,7 +34,7 @@
 
     <div class="step" id="stBrain"><i>2</i><div>
       <h3>Brain</h3>
-      <p>Pick Jarvis's brain. It downloads once and runs on your graphics card. You can change it later in Settings.</p>
+      <p>Pick Miku's brain. It downloads once and runs on your graphics card. You can change it later in Settings.</p>
       <div class="models" id="modelChoices"></div>
       <div class="mini" style="margin-top:8px"><input id="customModel" placeholder="…or type any Ollama model name (e.g. qwen3:14b)"></div>
       <div class="acts" style="margin-top:8px"><button class="btn big" id="pullBtn">DOWNLOAD &amp; USE</button><button class="btn big no" id="pullCancel" style="display:none">CANCEL</button></div>
@@ -43,18 +43,18 @@
 
     <div class="step" id="stVoice"><i>3</i><div>
       <h3>Hearing &amp; voice</h3>
-      <p>Speech recognition (Whisper) and Jarvis's British voice (Kokoro). About 250 MB, downloaded once, then fully offline.</p>
+      <p>Speech recognition (Whisper) and Miku's voice (Kokoro). About 250 MB, downloaded once, then fully offline.</p>
       <div class="acts" style="margin-top:8px"><button class="btn big" id="voiceBtn">DOWNLOAD</button></div>
       <div class="prog" id="voiceProg"><i></i></div><div class="progTxt" id="voiceTxt"></div>
     </div></div>
 
-    <div class="skip"><button id="setupDone">CONTINUE TO JARVIS →</button></div>
+    <div class="skip"><button id="setupDone">CONTINUE TO MIKU →</button></div>
   </div>
 </div>
 
 <div class="app">
   <header class="top">
-    <div class="logo">J.A.R.V.I.S<small>JUST A RATHER VERY INTELLIGENT SYSTEM</small></div>
+    <div class="logo">M.I.K.U<small>PERSONAL ASSISTANT · RUNS ON THIS PC</small></div>
     <nav class="bar">
       <button class="tb off" id="tbBrain" data-open="settings">BRAIN <b>OFFLINE</b></button>
       <button class="tb" id="tbGpu" data-open="settings">GPU <b>—</b></button>
@@ -164,7 +164,7 @@
 </div>
 
 <div class="badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v11H8l-4 4z"/></svg><span id="badgeName">OPERATOR</span></div>
-<div class="wakepill" id="wakePill" title="Listen for “Hey Jarvis” all the time (even in games). Everything stays on this PC."><i></i>HEY JARVIS <span id="wakeTxt">OFF</span></div>
+<div class="wakepill" id="wakePill" title="Listen for “Hey Miku” all the time (even in games). Everything stays on this PC."><i></i>HEY MIKU <span id="wakeTxt">OFF</span></div>
 
 <aside class="drawer" id="drawer">
   <div class="tabs">
@@ -195,7 +195,7 @@
     <div class="list" id="timerList"></div>
   </div>
   <div class="pane" id="pane-memory">
-    <div class="note">Jarvis keeps these in mind in every conversation. Say “remember that my sister is Maya”.</div>
+    <div class="note">Miku keeps these in mind in every conversation. Say “remember that my sister is Maya”.</div>
     <div class="mini" style="margin:0"><input id="memIn" placeholder="Something to remember"><button class="chipbtn" id="memAdd">ADD</button></div>
     <div class="list" id="memList"></div>
   </div>
@@ -203,11 +203,11 @@
 </aside>
 
 <div class="todoLayer" id="todoLayer" hidden>
-  <div class="todoBar"><span>J.A.R.V.I.S</span><i></i><span>TO-DO</span></div>
+  <div class="todoBar"><span>M.I.K.U</span><i></i><span>TO-DO</span></div>
   <iframe id="todoFrame" title="To-Do"></iframe>
 </div>
 <div class="todoLayer logsLayer" id="logsLayer" hidden>
-  <div class="todoBar"><span>J.A.R.V.I.S</span><i></i><span>LOGS</span></div>
+  <div class="todoBar"><span>M.I.K.U</span><i></i><span>LOGS</span></div>
   <iframe id="logsFrame" title="Logs"></iframe>
 </div>
 <div class="todoFx" id="todoFx" hidden><div class="ring"></div><div class="ring r2"></div><div class="scan"></div><div class="flash"></div></div>
@@ -215,9 +215,9 @@
 <div class="modal" id="modal">
   <div class="panel">
     <div class="ph">Settings <span><button class="chipbtn" id="closeModal">✕ CLOSE</button></span></div>
-    <div class="field"><label>YOUR NAME</label><input class="fld" id="nameIn" placeholder="What should Jarvis call you?"></div>
-    <div class="field"><label>ASSISTANT NAME · ALSO THE WAKE WORD (“HEY …”)</label><input class="fld" id="aiNameIn" placeholder="Jarvis" maxlength="24">
-      <p class="note" style="margin-top:4px">“Jarvis” uses the built-in wake-word detector. Any other name is heard with speech recognition — works the same, uses a little more CPU while people are talking.</p></div>
+    <div class="field"><label>YOUR NAME</label><input class="fld" id="nameIn" placeholder="What should Miku call you?"></div>
+    <div class="field"><label>ASSISTANT NAME · ALSO THE WAKE WORD (“HEY …”)</label><input class="fld" id="aiNameIn" placeholder="Miku" maxlength="24">
+      <p class="note" style="margin-top:4px">Say “Hey” and this name to wake her. Any name works.</p></div>
 
     <div class="field"><label>BRAIN (INSTALLED MODELS)</label><select id="modelSel"></select>
       <div class="acts"><button class="btn" id="moreModels">GET ANOTHER MODEL</button><button class="btn" id="refreshModels">REFRESH</button></div>
@@ -225,7 +225,7 @@
     <div class="field"><label class="chk"><input type="checkbox" id="deep"> DEEP THINKING — smarter on hard questions, slower replies</label></div>
 
     <div class="field"><label>VOICE</label><div class="mini" style="margin-top:0"><select id="voiceSel" style="flex:1"></select><button class="chipbtn" id="voicePrev">▶ PREVIEW</button></div>
-      <p class="note" style="margin-top:4px">Your own voices: put a voice file in the voices folder and restart Jarvis. <button class="chipbtn" id="voiceFolder">OPEN VOICES FOLDER</button></p></div>
+      <p class="note" style="margin-top:4px">Your own voices: put a voice file in the voices folder and restart Miku. <button class="chipbtn" id="voiceFolder">OPEN VOICES FOLDER</button></p></div>
     <div class="field" id="customRow" hidden><label>CUSTOM VOICE ENGINE · <span id="customState">—</span></label>
       <div class="mini" style="margin-top:0"><span class="note" id="customDir" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"></span><button class="chipbtn" id="customPick">CHOOSE FOLDER</button><button class="chipbtn" id="customCheck">RESTART</button></div>
       <p class="note" style="margin-top:4px">Runs by itself in the background while the app is open — nothing to start or keep open. It takes a few seconds to load after launch; until then the voice above is used. Everything stays on this PC. <span id="customTxt"></span></p></div>
@@ -234,8 +234,9 @@
       <p class="note" style="margin-top:4px">Blend two voices into a new one that's only yours. 0% = just the voice above.</p></div>
     <div class="field"><label>SPEED <span id="rateV"></span></label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
     <div class="field" id="pitchRow"><label>PITCH <span id="pitchV"></span></label><input type="range" id="kpitch" min="0.85" max="2" step="0.01"></div>
-    <div class="field" id="vfxRow"><label>VOCALOID EFFECT <span id="vfxV"></span></label><input type="range" id="vfx" min="0" max="1" step="0.05"><p class="note" style="margin-top:4px">Re-sings her voice the way a Vocaloid talks: each syllable on one steady note from a sung scale, quick slides between notes, vibrato on long sounds, and a brighter, younger tone. Higher = more Vocaloid.</p></div>
-    <div class="field"><button class="chipbtn" id="voiceReset">RESET VOICE TO GEORGE</button></div>
+    <div class="field" id="vfxRow"><label>VOCALOID EFFECT <span id="vfxV"></span></label><input type="range" id="vfx" min="0" max="1" step="0.05"><p class="note" style="margin-top:4px">Each syllable on one steady note from a sung scale, quick slides between notes, vibrato on long sounds, brighter tone. 0 = natural, 100 = full Vocaloid.</p></div>
+    <p class="note" id="voiceStat">All voice settings apply instantly, even while she is talking.</p>
+    <div class="field"><button class="chipbtn" id="voiceReset">RESET VOICE</button></div>
     <div class="field"><button class="btn" id="testVoice">TEST VOICE</button></div>
 
     <div class="field"><label>HEARING ACCURACY</label><select id="earSel">
@@ -243,15 +244,15 @@
       <option value="whisper-small.en">High — Whisper small (more accurate, larger)</option>
     </select></div>
     <div class="field"><label class="chk"><input type="checkbox" id="earGpu"> RUN HEARING ON THE GRAPHICS CARD (FASTER, BUT CAN CRASH AMD CARDS WHILE THE BRAIN IS THINKING)</label></div>
-    <div class="field"><label>MIC &amp; “HEY JARVIS” SENSITIVITY <span id="sensV"></span></label><input type="range" id="sens" min="0" max="1" step="0.05"></div>
+    <div class="field"><label>MIC &amp; “HEY MIKU” SENSITIVITY <span id="sensV"></span></label><input type="range" id="sens" min="0" max="1" step="0.05"></div>
 
     <div class="field"><label class="chk"><input type="checkbox" id="autoSafe"> RUN READ-ONLY COMMANDS WITHOUT ASKING</label></div>
     <div class="field"><label class="chk"><input type="checkbox" id="confirm"> ASK BEFORE ANY OTHER COMMAND OR FILE CHANGE</label></div>
-    <div class="field"><label class="chk"><input type="checkbox" id="login"> START JARVIS WITH WINDOWS (IN THE BACKGROUND)</label></div>
+    <div class="field"><label class="chk"><input type="checkbox" id="login"> START MIKU WITH WINDOWS (IN THE BACKGROUND)</label></div>
     <div class="field"><label class="chk"><input type="checkbox" id="trayChk"> KEEP RUNNING IN THE BACKGROUND WHEN CLOSED (TRAY)</label></div>
-    <div class="field"><label class="chk"><input type="checkbox" id="screenChk"> LET JARVIS SEE THE SCREEN WHEN A TASK NEEDS IT (NOTHING IS SAVED)</label></div>
+    <div class="field"><label class="chk"><input type="checkbox" id="screenChk"> LET MIKU SEE THE SCREEN WHEN A TASK NEEDS IT (NOTHING IS SAVED)</label></div>
     <div class="field"><label class="chk"><input type="checkbox" id="gameChk"> GAME MODE — FREE THE GRAPHICS CARD WHILE A FULLSCREEN GAME IS RUNNING</label></div>
-    <div class="field"><label class="chk"><input type="checkbox" id="duck"> TURN MUSIC DOWN WHILE I’M TALKING TO JARVIS</label></div>
+    <div class="field"><label class="chk"><input type="checkbox" id="duck"> TURN MUSIC DOWN WHILE I’M TALKING TO MIKU</label></div>
     <div class="field"><label>THEME</label><select id="themeSel">
       <option value="neon">Neon Pop — teal &amp; pink night stage</option>
       <option value="classic">Classic — moonlit sky</option>
@@ -276,9 +277,9 @@
       <div class="field" style="margin:8px 0 0"><label>ALARM VOLUME <span id="alarmVolV"></span></label><input type="range" id="alarmVol" min="0" max="1" step="0.01"></div>
       <div class="alarmList" id="alarmList"></div>
       <div class="acts"><button class="btn" id="alarmAdd">ADD ALARM VIDEO…</button><button class="btn" id="alarmTest">TEST ALARM</button></div></div>
-    <div class="field"><label class="chk"><input type="checkbox" id="petChk"> DESKTOP PET — A LITTLE JARVIS ON YOUR DESKTOP</label></div>
+    <div class="field"><label class="chk"><input type="checkbox" id="petChk"> DESKTOP PET — A LITTLE MIKU ON YOUR DESKTOP</label></div>
     <div class="field"><label>CUSTOM LOOK · YOUR OWN PICTURES (THEY STAY ON THIS PC)</label>
-      <p class="note">Pick any picture or animated GIF. PNG, GIF or WebP with a see-through background looks best for the pet. Only “Pet” is needed; the others swap in when Jarvis talks, listens or thinks.</p>
+      <p class="note">Pick any picture or animated GIF. PNG, GIF or WebP with a see-through background looks best for the pet. Only “Pet” is needed; the others swap in when Miku talks, listens or thinks.</p>
       <div class="custom" id="customRows"></div>
       <div class="field" style="margin:8px 0 0"><label>PET SIZE <span id="petScaleV"></span></label><input type="range" id="petScale" min="0.5" max="1.45" step="0.05"></div>
       <div class="field" style="margin:6px 0 0"><label>WALLPAPER DIMMING <span id="wallDimV"></span></label><input type="range" id="wallDim" min="0" max="0.8" step="0.05"></div>
@@ -291,16 +292,16 @@
     <div class="field"><label class="chk"><input type="checkbox" id="remindChk"> REMIND ME 10 MINUTES BEFORE TIMED TO-DO TASKS</label></div>
     <div class="field"><label class="chk"><input type="checkbox" id="celsius"> WEATHER IN °C</label></div>
     <div class="field"><label>UPDATES · VERSION <span id="verTxt">—</span></label>
-      <p class="note" id="updTxt">Jarvis checks for new versions automatically.</p>
+      <p class="note" id="updTxt">Miku checks for new versions automatically.</p>
       <div class="acts"><button class="btn" id="updCheck">CHECK NOW</button><button class="btn" id="updInstall" style="display:none">RESTART &amp; UPDATE</button></div></div>
     <div class="field"><label>GITHUB UPDATE KEY · <span id="keyState">NOT SET</span></label>
       <div class="mini" style="margin-top:0"><input class="fld" type="password" id="updKey" placeholder="paste your github_pat_… key" autocomplete="off"><button class="chipbtn" id="updKeySave">SAVE</button></div>
-      <p class="note" id="updKeyTxt" style="margin-top:5px">Needed because the Jarvis repository is private. Stored encrypted on this PC only. Paste a new one any time to replace it.</p></div>
+      <p class="note" id="updKeyTxt" style="margin-top:5px">Needed because the app’s repository is private. Stored encrypted on this PC only. Paste a new one any time to replace it.</p></div>
     <div class="field"><label>YOUR DATA · SAFE ACROSS UPDATES</label>
       <p class="note" id="dataTxt">To-Do, memories, settings and chat are saved on this PC and never touched by updates. A full backup is also made automatically before every update.</p>
       <div class="acts"><button class="btn" id="dataBackup">BACK UP NOW</button><button class="btn" id="dataOpen">OPEN BACKUPS</button></div></div>
     <div class="field"><button class="btn" id="rerunSetup">RUN SETUP AGAIN</button></div>
-    <p class="note">Everything — brain, hearing, voice, memories — stays on this PC. Jarvis only goes online to search the web, read pages you ask about, and fetch weather.<br><br>Press <b style="color:var(--acc2)">Ctrl+Shift+J</b> from any app to summon Jarvis and talk. <b>Turning off “ask before” lets Jarvis change things on your PC without checking with you.</b></p>
+    <p class="note">Everything — brain, hearing, voice, memories — stays on this PC. Miku only goes online to search the web, read pages you ask about, and fetch weather.<br><br>Press <b style="color:var(--acc2)">Ctrl+Shift+J</b> from any app to summon Miku and talk. <b>Turning off “ask before” lets Miku change things on your PC without checking with you.</b></p>
   </div>
 </div>
 
