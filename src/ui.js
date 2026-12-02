@@ -112,7 +112,7 @@ function renderCounters(){
 }
 
 /* ============================================================ voice wrappers */
-function voiceOpts(){ return { engine: S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? 'kokoro' : 'windows', customUrl: S.customUrl, voice: S.voice, speed: S.rate, rate: S.rate, pitch: 0.9, kpitch: S.kpitch, vfx: S.vfx, basePitch: (myVoices.find(v => v.id === S.voice) || {}).pitch || 1, blend: S.mixVoice && S.mixAmt > 0 ? { voice: S.mixVoice, amount: S.mixAmt } : null }; }
+function voiceOpts(){ return { engine: S.ttsEngine === 'custom' ? 'custom' : S.ttsEngine === 'jtalk' ? 'jtalk' : V && V.voiceReady ? 'kokoro' : 'windows', customUrl: S.customUrl, voice: S.voice, speed: S.rate, rate: S.rate, pitch: 0.9, kpitch: S.kpitch, vfx: S.vfx, basePitch: (myVoices.find(v => v.id === S.voice) || {}).pitch || 1, blend: S.mixVoice && S.mixAmt > 0 ? { voice: S.mixVoice, amount: S.mixAmt } : null }; }
 // her live voice settings go straight to the player: they apply instantly, even mid-sentence
 function pushLive(){ if (V && V.setLive) V.setLive({ speed: S.rate, pitch: S.kpitch * ((myVoices.find(v => v.id === S.voice) || {}).pitch || 1), fx: S.vfx }); }
 function speak(text){
@@ -1539,14 +1539,14 @@ const VOICE_NOTES = { af_heart:'warm, natural', af_bella:'bright, upbeat', af_ni
 // Built-in "anime girl" style: a bright young American voice with a lighter one mixed in, pitched up.
 // Runs on the built-in voice engine on this PC; it isn't a copy of any real singer or character.
 const ANIME_PRESET = { voice: 'af_bella', mixVoice: '', mixAmt: 0, kpitch: 1.75, rate: 1.04, vfx: 0.9 };
-const isAnime = () => S.ttsEngine !== 'custom' && S.voice === ANIME_PRESET.voice && !S.mixVoice && S.vfx > 0;
+const isAnime = () => !S.ttsEngine && S.voice === ANIME_PRESET.voice && !S.mixVoice && S.vfx > 0;
 // a new voice: if she's talking, she switches mid-sentence; if not, she says a short line in it
 const testLine = () => `${greeting()}! All systems are online. What are we doing today?`;
 // render the test line ahead of time, so pressing TEST VOICE plays at once
-function prepTest(){ if (V && V.voiceReady && S.ttsEngine !== 'custom') V.prepare(V.splitSentences(renameText(testLine())), voiceOpts()); }
+function prepTest(){ if (V && V.voiceReady && !S.ttsEngine) V.prepare(V.splitSentences(renameText(testLine())), voiceOpts()); }
 function voiceChanged(){
   pushLive();
-  if (V && V.speaking && S.ttsEngine !== 'custom') V.revoice(voiceOpts());
+  if (V && V.speaking && !S.ttsEngine) V.revoice(voiceOpts());
   else { stopVoice(); speak('Hi! Ready when you are. What are we doing today?').then(prepTest); }
 }
 function useAnimeVoice(){
@@ -1560,7 +1560,7 @@ function useAnimeVoice(){
 if (!store.get('animeVoice1', false)) { store.set('animeVoice1', true); useAnimeVoice(); }
 // 1.30: the rebuilt Vocaloid voice, no voice mix (only if she's still on the anime voice)
 store.set('animeVoice2', true);
-if (!store.get('animeVoice3', false)) { store.set('animeVoice3', true); if (S.voice === 'af_bella' && S.ttsEngine !== 'custom') useAnimeVoice(); }
+if (!store.get('animeVoice3', false)) { store.set('animeVoice3', true); if (S.voice === 'af_bella' && !S.ttsEngine) useAnimeVoice(); }
 let myVoices = [];   // the user's own voices from %APPDATA%\Jarvis\voices
 // Japanese anime-style voices from the speech engine, reading English (with a light Japanese accent)
 const ANIME_VOICES = [['jp:jf_nezumi', 'Nezumi — small, high, squeaky'], ['jp:jf_tebukuro', 'Tebukuro — sweet, young'], ['jp:jf_alpha', 'Alpha — clear, bright'], ['jp:jf_gongitsune', 'Gongitsune — soft, storybook']];
@@ -1585,17 +1585,20 @@ function fillVoiceSelect(){
   };
   const sel = $('#voiceSel'); fill(sel, false);
   const ag = document.createElement('optgroup'); ag.label = 'Anime style'; const ao = document.createElement('option'); ao.value = 'preset:anime'; ao.textContent = 'Bella + Vocaloid effect (American voice)'; ag.appendChild(ao); sel.insertBefore(ag, sel.firstChild);
+  const jt = document.createElement('option'); jt.value = 'jtalk'; jt.textContent = 'Open JTalk Type-α — Japanese voice reading English (on this PC)'; sel.appendChild(jt);
   const c = document.createElement('option'); c.value = 'custom'; c.textContent = 'Custom trained voice (local server)'; sel.appendChild(c);
   const w = document.createElement('option'); w.value = 'windows'; w.textContent = 'Windows built-in voice (David)'; sel.appendChild(w);
-  sel.value = S.ttsEngine === 'custom' ? 'custom' : V && V.voiceReady ? (isAnime() ? 'preset:anime' : S.voice) : 'windows';
+  sel.value = S.ttsEngine === 'custom' || S.ttsEngine === 'jtalk' ? S.ttsEngine : V && V.voiceReady ? (isAnime() ? 'preset:anime' : S.voice) : 'windows';
   const mx = $('#mixSel'); fill(mx, true); mx.value = S.mixVoice || '';
   syncVoiceUi();
 }
 function syncVoiceUi(){
   pushLive();
   const custom = S.ttsEngine === 'custom';
-  const kok = !!(V && V.voiceReady) && !custom && $('#voiceSel').value !== 'windows';
+  const jt = S.ttsEngine === 'jtalk';
+  const kok = !!(V && V.voiceReady) && !custom && !jt && $('#voiceSel').value !== 'windows';
   $('#customRow').hidden = !custom;
+  $('#jtalkRow').hidden = !jt;
   $('#mixRow').style.opacity = $('#pitchRow').style.opacity = kok ? 1 : .45;
   $('#mixAmt').disabled = !S.mixVoice; $('#mixAmt').value = S.mixAmt;
   $('#mixV').textContent = S.mixVoice && S.mixAmt > 0 ? Math.round(S.mixAmt * 100) + '% ' + ((myVoices.find(v => v.id === S.mixVoice) || {}).label || S.mixVoice.split('_')[1] || '').toUpperCase() : 'OFF';
@@ -1604,6 +1607,7 @@ function syncVoiceUi(){
   const mine = myVoices.find(v => v.id === S.voice);
   const nm = (mine ? mine.label : (S.voice.split('_')[1] || S.voice)).toUpperCase();
   if (custom) tb('#tbVoice', V && V.customError ? 'CUSTOM OFFLINE' : 'CUSTOM', V && V.customError ? 'warn' : 'on');
+  else if (jt) tb('#tbVoice', V && V.jtalkError ? 'TYPE-α → FALLBACK' : 'TYPE-α', V && V.jtalkError ? 'warn' : 'on');
   else if (V && V.voiceReady) tb('#tbVoice', S.mixVoice && S.mixAmt > 0 ? 'MIX' : nm, 'on');
 }
 // custom trained voice: the app starts the engine itself (hidden) and reports how it's doing
@@ -1619,6 +1623,25 @@ async function checkCustomVoice(){
   $('#customState').textContent = 'STARTING'; $('#customTxt').textContent = 'Loading the voice…';
   const r = await J.tts.start(S.customUrl).catch(e => ({ ok: false, error: e.message }));
   showCustom(r); if (r.ok) event('custom voice ready'); else event('custom voice: ' + r.error);
+  return r.ok;
+}
+
+// Open JTalk Type-α: a Japanese voice on this PC; English is written in katakana (sound only, never translated)
+// and spoken at speed 1.05. If it isn't set up or fails, she uses the regular voice above for that reply.
+const short = p => p ? p.split(/[\\/]/).slice(-2).join('\\') : '';
+function showJtalk(r){
+  if (V) V.jtalkError = r.ok ? '' : (r.error || 'not set up');
+  $('#jtalkState').textContent = r.ok ? 'READY' : 'NOT FOUND';
+  $('#jtalkDir').textContent = r.ok ? short(r.voice) + ' · speed ' + (+r.speed).toFixed(2) : 'Open JTalk not found yet';
+  $('#jtalkDir').title = r.ok ? [r.exe, r.dic, r.voice].join('\n') : '';
+  $('#jtalkTxt').textContent = r.ok ? '' : (r.error || '') + ' — until then the regular voice speaks.';
+  syncVoiceUi();
+}
+async function checkJtalk(force){
+  $('#jtalkState').textContent = 'CHECKING';
+  const r = await J.jtalk.status(!!force).catch(e => ({ ok: false, error: e.message }));
+  showJtalk(r); event(r.ok ? 'Type-α voice ready' : 'Type-α voice: ' + r.error);
+  J.jtalk.kana(renameText(testLine())).then(k => { $('#jtalkKana').textContent = k; }).catch(() => {});
   return r.ok;
 }
 
@@ -1811,7 +1834,20 @@ function wire(){
   $('#moreModels').onclick = () => { $('#modal').classList.remove('show'); runSetup(true).then(watchSetup); };
   $('#rerunSetup').onclick = $('#moreModels').onclick;
   $('#deep').checked = S.deep; $('#deep').onchange = e => { S.deep = e.target.checked; store.set('deep', S.deep); };
-  $('#voiceSel').onchange = e => { if (e.target.value === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); voiceChanged(); return; } if (e.target.value === 'custom' || e.target.value === 'windows') stopVoice(); const was = S.ttsEngine; S.ttsEngine = e.target.value === 'custom' ? 'custom' : ''; store.set('ttsEngine', S.ttsEngine); if (was && !S.ttsEngine) J.tts.stop(); if (S.ttsEngine) { syncVoiceUi(); checkCustomVoice(); return; } if (e.target.value !== 'windows') { S.voice = e.target.value; store.set('voice', S.voice); S.mixVoice = ''; S.mixAmt = 0; store.set('mixVoice', ''); store.set('mixAmt', 0); syncVoiceUi(); voiceChanged(); } else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); } };
+  $('#voiceSel').onchange = e => {
+    const v = e.target.value;
+    if (v === 'preset:anime') { useAnimeVoice(); fillVoiceSelect(); voiceChanged(); return; }
+    if (v === 'custom' || v === 'jtalk' || v === 'windows') stopVoice();
+    const was = S.ttsEngine; S.ttsEngine = v === 'custom' || v === 'jtalk' ? v : ''; store.set('ttsEngine', S.ttsEngine);
+    if (was === 'custom' && S.ttsEngine !== 'custom') J.tts.stop();
+    if (S.ttsEngine === 'custom') { syncVoiceUi(); checkCustomVoice(); return; }
+    if (S.ttsEngine === 'jtalk') { syncVoiceUi(); checkJtalk(false).then(() => speak('Hi! Ready when you are. What are we doing today?')); return; }
+    if (v !== 'windows') { S.voice = v; store.set('voice', S.voice); S.mixVoice = ''; S.mixAmt = 0; store.set('mixVoice', ''); store.set('mixAmt', 0); syncVoiceUi(); voiceChanged(); }
+    else { if (V) V.voiceReady = false; tb('#tbVoice', 'WINDOWS', 'warn'); syncVoiceUi(); }
+  };
+  $('#jtalkPick').onclick = async () => { const r = await J.jtalk.pickDir(); if (r.canceled) return; showJtalk(r); if (!r.ok) $('#jtalkTxt').textContent = 'That folder won’t work: ' + r.error + '.'; };
+  $('#jtalkCheck').onclick = () => checkJtalk(true);
+  $('#jtalkWords').onclick = () => J.jtalk.openWords();
   $('#mixSel').onchange = e => { S.mixVoice = e.target.value; store.set('mixVoice', S.mixVoice); if (S.mixVoice && !S.mixAmt) { S.mixAmt = .4; store.set('mixAmt', S.mixAmt); } syncVoiceUi(); };
   $('#mixAmt').oninput = e => { S.mixAmt = +e.target.value; store.set('mixAmt', S.mixAmt); syncVoiceUi(); };
   $('#vfx').oninput = e => { S.vfx = +e.target.value; store.set('vfx', S.vfx); syncVoiceUi(); };
@@ -1895,9 +1931,12 @@ function attachVoice(){
   V.onSynth = st => { const el = $('#voiceStat'); if (el) el.textContent = `Last sentence: ${st.sec.toFixed(1)} s of speech made in ${(st.ms / 1000).toFixed(2)} s (${(st.sec / Math.max(0.05, st.ms / 1000)).toFixed(1)}× faster than real time).`; };
   V.onSpeakingChange = on => { if (on && PERF.cur && PERF.cur.audio == null && PERF.cur.sent != null) PERF.cur.audio = performance.now(); setState(); };
   V.onCustomError = V.onCustomOk = () => syncVoiceUi();
+  V.onJtalkError = e => { syncVoiceUi(); event('Type-α voice: ' + e.message + ' — fallback voice used'); };
+  V.onJtalkOk = () => syncVoiceUi();
   V.onVadState = st => { if (st === 'recording') $('#state').textContent = 'listening'; else setState(); };
   fillVoiceSelect();
   if (S.ttsEngine === 'custom') checkCustomVoice();
+  if (S.ttsEngine === 'jtalk') checkJtalk(false);
   if (store.get('voiceDone', false)) loadVoiceModels(false);   // from cache: quick, offline
   if (!store.get('wake15', false)) { store.set('wake15', true); S.wake = true; store.set('wake', true); }   // 1.6: "Hey Jarvis" on by default
   V.wakeThreshold = 0.75 - 0.45 * S.sens;

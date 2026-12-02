@@ -986,6 +986,63 @@ app.whenReady().then(() => {
 });
 app.on('will-quit', () => ttsHost.shutdown());
 
+/* ------------------------------------------------------------------ Open JTalk Type-α voice (see jtalk.js, kana.js)
+   English is written in katakana (sound only, not translated) and spoken by the Japanese Type-α voice, speed 1.05.
+   Found automatically under %APPDATA%\Jarvis\openjtalk, Documents, Downloads, Desktop, C:\open_jtalk or Program Files,
+   or in the folder chosen with CHOOSE FOLDER. Pronunciation fixes: %APPDATA%\Jarvis\jtalk-words.json {"word":"カタカナ"} */
+const jtalk = require('./jtalk');
+const jtalkWordsFile = () => path.join(app.getPath('userData'), 'jtalk-words.json');
+const jtalkRoots = () => {
+  const docs = app.getPath('documents'), home = os.homedir();
+  const pf = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(d => path.join(d, 'open_jtalk'));
+  return [path.join(app.getPath('userData'), 'openjtalk'), 'C:\\open_jtalk', 'C:\\OpenJTalk', ...pf, path.join(home, 'Downloads'), path.join(home, 'Desktop'), docs, home];
+};
+let jtalkWhere = null, jtalkWordsAt = 0;
+function jtalkLocate(force) {
+  const okNow = jtalkWhere && jtalkWhere.ok && fs.existsSync(jtalkWhere.exe) && fs.existsSync(jtalkWhere.voice);
+  if (okNow && !force) return jtalkWhere;
+  if (!force && jtalkWhere && !jtalkWhere.ok && Date.now() - jtalkWhere.at < 60000) return jtalkWhere;   // searched a moment ago
+  jtalkWhere = { ...jtalk.locate(prefs, jtalkRoots()), at: Date.now() };
+  if (jtalkWhere.ok && (prefs.jtalkExe !== jtalkWhere.exe || prefs.jtalkDic !== jtalkWhere.dic || prefs.jtalkVoice !== jtalkWhere.voice)) {
+    prefs.jtalkExe = jtalkWhere.exe; prefs.jtalkDic = jtalkWhere.dic; prefs.jtalkVoice = jtalkWhere.voice; savePrefs();
+  }
+  return jtalkWhere;
+}
+function jtalkWords() {   // re-read the user's pronunciation fixes when the file changes
+  try { const st = fs.statSync(jtalkWordsFile()); if (st.mtimeMs !== jtalkWordsAt) { jtalkWordsAt = st.mtimeMs; jtalk.setUserWords(JSON.parse(fs.readFileSync(jtalkWordsFile(), 'utf8'))); } } catch {}
+}
+const jtalkSpeed = () => +prefs.jtalkSpeed > 0 ? +prefs.jtalkSpeed : jtalk.DEFAULT_SPEED;
+const jtalkStatus = force => { const w = jtalkLocate(force); return { ok: w.ok, error: w.error, exe: w.exe, dic: w.dic, voice: w.voice, speed: jtalkSpeed() }; };
+ipcMain.handle('jtalk:status', (e, force) => jtalkStatus(!!force));
+ipcMain.handle('jtalk:kana', (e, text) => { jtalkWords(); return jtalk.toKana(text); });
+ipcMain.handle('jtalk:speak', async (e, id, text) => {
+  jtalkWords();
+  try {
+    const r = await jtalk.speak(id, text, jtalkLocate(false), { speed: jtalkSpeed(), args: prefs.jtalkArgs });
+    return { ok: true, kana: r.kana, wav: new Uint8Array(r.wav.buffer, r.wav.byteOffset, r.wav.byteLength) };
+  } catch (err) {
+    if (err.code !== 'cancelled' && err.code !== 'empty') console.warn('[jtalk]', err.message);
+    return { ok: false, error: err.message, code: err.code || 'error' };
+  }
+});
+ipcMain.handle('jtalk:abort', (e, id) => { if (id == null) jtalk.abortAll(); else jtalk.abort(id); });
+ipcMain.handle('jtalk:pickDir', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the Open JTalk folder (open_jtalk.exe, dictionary and the Type-α .htsvoice)', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  const keep = { jtalkExe: prefs.jtalkExe, jtalkDic: prefs.jtalkDic, jtalkVoice: prefs.jtalkVoice };
+  prefs.jtalkDir = r.filePaths[0]; delete prefs.jtalkExe; delete prefs.jtalkDic; delete prefs.jtalkVoice;
+  const st = jtalkStatus(true);
+  if (!st.ok) Object.assign(prefs, Object.fromEntries(Object.entries(keep).filter(([, v]) => v)));   // keep the old setup if the new folder is incomplete
+  savePrefs();
+  return { ...st, dir: prefs.jtalkDir };
+});
+ipcMain.handle('jtalk:openWords', () => {
+  const f = jtalkWordsFile();
+  if (!fs.existsSync(f)) try { fs.writeFileSync(f, JSON.stringify({ miku: 'ミク', anthony: 'アンソニー' }, null, 2)); } catch {}
+  return shell.openPath(f);
+});
+app.on('will-quit', () => jtalk.abortAll());
+
 /* ------------------------------------------------------------------ your data: kept safe across updates
    Everything Jarvis knows about you lives in %APPDATA%\Jarvis, which installs and updates never touch.
    On top of that: the window's storage (memories, settings, chat) is mirrored to jarvis-data.json, and a

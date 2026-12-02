@@ -1,6 +1,6 @@
 {
   "name": "jarvis",
-  "version": "1.32.0",
+  "version": "1.33.0",
   "description": "M.I.K.U. local AI assistant",
   "main": "app/main.js",
   "scripts": {
@@ -13,6 +13,7 @@
   "license": "MIT",
   "devDependencies": {
     "@huggingface/transformers": "^3.8.1",
+    "cmu-pronouncing-dictionary": "^3.0.0",
     "electron": "^38.8.6",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",

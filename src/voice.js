@@ -230,7 +230,7 @@ function splitSentences(text) {
   return res;
 }
 
-// opts: { engine: 'kokoro'|'custom'|'windows', voice, speed, winVoice, rate, pitch, customUrl }
+// opts: { engine: 'kokoro'|'custom'|'jtalk'|'windows', voice, speed, winVoice, rate, pitch, customUrl }
 function speak(text, opts = {}) {
   const parts = splitSentences(text);
   if (!parts.length) return Promise.resolve();
@@ -241,6 +241,8 @@ function speak(text, opts = {}) {
       // the custom voice server is down or failed to start: say so (exact error) and stay quiet rather than quietly
       // switching to another voice; other one-off errors (a bad sentence) still fall back for that reply
       if (opts.engine === 'custom') item.audioP = synthCustom(item).catch(e => { customFailed(e); if (noFallback) return SKIP; return V.voiceReady ? synth(item).catch(() => null) : null; });
+      // Open JTalk Type-α: if it can't speak (not installed, an error), the reply falls back to the regular voice (Kokoro, else Windows)
+      else if (opts.engine === 'jtalk') item.audioP = synthJtalk(item).catch(e => { if (e.code === 'empty') return SKIP; jtalkFailed(e); return V.voiceReady ? synth(item).catch(() => null) : null; });
       else if (opts.engine !== 'windows' && V.voiceReady) item.audioP = synth(item).catch(e => { V.log('voice error: ' + e.message); return null; });
       queue.push(item);
     });
@@ -274,6 +276,7 @@ async function runQueue() {
   V.currentText = '';
   qRunning = false; setSpeaking(false);
   // reply finished (nothing more queued for a moment): the next reply tries the custom voice again
+  if (jtalkSticky) setTimeout(() => { if (!qRunning && !queue.length) jtalkSticky = false; }, 2500);
   clearTimeout(stickyTimer); if (stickyFallback) stickyTimer = setTimeout(() => { if (!qRunning && !queue.length) stickyFallback = noFallback = false; }, 2500);
 }
 const synthCache = new Map();
@@ -313,6 +316,33 @@ function synthCustom(item) {
   customChain = p.catch(() => {});
   return p;
 }
+// Open JTalk Type-α: English is rewritten in katakana (sound only) in the main process (app/kana.js), then spoken
+// by open_jtalk.exe at speed 1.05 (app/jtalk.js). One sentence at a time, in order. A failure sends the rest of the
+// reply to the fallback voice so one reply never mixes voices; the next reply tries Type-α again.
+let jtalkChain = Promise.resolve(), jtSeq = 0, jtalkSticky = false, lastJtErr = '', lastJtErrAt = 0;
+function synthJtalk(item) {
+  const p = jtalkChain.then(async () => {
+    if (item.gen !== genId) return null;
+    if (jtalkSticky) { const e = new Error('rest of this reply uses the fallback voice'); e.code = 'sticky'; throw e; }
+    const r = await window.jarvis.jtalk.speak('j' + (++jtSeq), item.text);
+    if (!r.ok) { if (r.code === 'cancelled') return null; const e = new Error(r.error); e.code = r.code; throw e; }
+    if (item.gen !== genId) return null;
+    const w = r.wav, a = await hiCtx().decodeAudioData(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
+    V.lastKana = r.kana;
+    if (V.jtalkError) { V.jtalkError = ''; V.onJtalkOk && V.onJtalkOk(); }
+    return { samples: a.getChannelData(0), rate: a.sampleRate, pitch: 1, hi: true };
+  });
+  jtalkChain = p.catch(() => {});
+  return p;
+}
+function jtalkFailed(e) {
+  if (e.code === 'empty') return;                         // nothing pronounceable in this piece (e.g. only symbols)
+  jtalkSticky = true;
+  if (e.code === 'sticky') return;
+  const now = Date.now(); V.jtalkError = e.message;
+  if (e.message !== lastJtErr || now - lastJtErrAt > 30000) { V.log('Type-α voice: ' + e.message + ' — using the fallback voice for this reply'); V.onJtalkError && V.onJtalkError(e); }
+  lastJtErr = e.message; lastJtErrAt = now;
+}
 function customFailed(e) {
   stickyFallback = true; clearTimeout(stickyTimer);
   if (e.code === 'sticky') return;
@@ -327,6 +357,9 @@ let endCurrent = null;   // finishes whatever is playing right now (used when sp
 let liveNode = null, liveReady = null, clipSeq = 0, liveEnd = null;
 V.live = { speed: 1, pitch: 1, fx: 0 };
 function outCtx() { if (!playCtx) { try { playCtx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' }); } catch { playCtx = new AudioContext(); } } if (playCtx.state !== 'running') playCtx.resume().catch(() => {}); return playCtx; }
+// Type-α renders at 48 kHz: it gets its own full-rate output so it isn't dulled by the 24 kHz one
+let hiPlayCtx = null;
+function hiCtx() { if (!hiPlayCtx) { try { hiPlayCtx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { hiPlayCtx = new AudioContext(); } } if (hiPlayCtx.state !== 'running') hiPlayCtx.resume().catch(() => {}); return hiPlayCtx; }
 function livePlayer() {
   if (liveReady) return liveReady;
   liveReady = (async () => {
@@ -370,9 +403,9 @@ function playLive(node, audio, from) {
   });
 }
 // basic player: the custom voice server's audio, or if the live player can't start
-function playBuffer({ samples, rate, pitch }) {
+function playBuffer({ samples, rate, pitch, hi }) {
   return new Promise(res => {
-    const c = outCtx();
+    const c = hi ? hiCtx() : outCtx();
     const buf = c.createBuffer(1, samples.length, rate);
     buf.copyToChannel(samples, 0);
     const src = c.createBufferSource(); src.buffer = buf;
@@ -390,7 +423,7 @@ function playBuffer({ samples, rate, pitch }) {
 }
 // the voice itself was changed: re-render what's still to come, and switch the sentence she's on right now
 function revoice(opts) {
-  for (const it of queue) if (it.gen === genId && it.opts.engine !== 'custom' && it.opts.engine !== 'windows') { it.opts = opts; it.audioP = synth(it).catch(() => null); }
+  for (const it of queue) if (it.gen === genId && !/^(custom|jtalk|windows)$/.test(it.opts.engine)) { it.opts = opts; it.audioP = synth(it).catch(() => null); }
   const c = current;
   if (c && c.gen === genId && liveEnd && endCurrent) {
     c.opts = opts; c.restart = V.livePos || 0; c.audioP = synth(c).catch(() => null);
@@ -421,6 +454,8 @@ function stopSpeaking() {
   try { speechSynthesis.cancel(); } catch {}
   try { endCurrent && endCurrent(); } catch {}
   try { window.jarvis && window.jarvis.tts && window.jarvis.tts.abort(null); } catch {}
+  try { window.jarvis && window.jarvis.jtalk && window.jarvis.jtalk.abort(null); } catch {}
+  jtalkSticky = false;
   stickyFallback = noFallback = false; clearTimeout(stickyTimer);
   setSpeaking(false);
 }

@@ -12,3 +12,4 @@ app/renderer/todo-core.js
 dist-web/
 app/renderer/voices/
 app/renderer/logs.html
+app/jtalk/

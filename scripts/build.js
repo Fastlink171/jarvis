@@ -57,3 +57,13 @@ console.log('logs built');
   fs.mkdirSync(vd, { recursive: true });
   for (const f of fs.readdirSync(vs)) if (/^[ab][fm]_.*\.bin$/.test(f)) fs.copyFileSync(path.join(vs, f), path.join(vd, f));
 }
+
+// English pronunciations for the Open JTalk Type-α voice (app/kana.js): the CMU pronouncing dictionary as
+// "word<TAB>ARPABET" lines in app/jtalk/cmudict.txt, read by the main process (no ES module import at run time)
+import('cmu-pronouncing-dictionary').then(({ dictionary }) => {
+  fs.mkdirSync(R('app/jtalk'), { recursive: true });
+  const lines = [];
+  for (const [w, p] of Object.entries(dictionary)) if (!/\(\d+\)$/.test(w)) lines.push(w + '\t' + p);
+  fs.writeFileSync(R('app/jtalk/cmudict.txt'), lines.join('\n'));
+  console.log('pronunciations built (' + lines.length + ' words)');
+}).catch(e => { console.error('pronunciation dictionary missing: ' + e.message); process.exitCode = 1; });
