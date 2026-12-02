@@ -206,7 +206,9 @@ function spellNumber(tok) {
 const BUILTIN = { ok: 'オーケー', okay: 'オーケー', hello: 'ハロー', hi: 'ハイ', miku: 'ミク', youtube: 'ユーチューブ', roblox: 'ロブロックス',
   windows: 'ウィンドウズ', chrome: 'クローム', google: 'グーグル', discord: 'ディスコード', jarvis: 'ジャービス', anime: 'アニメ',
   minute: 'ミニット', minutes: 'ミニッツ', today: 'トゥデイ', tomorrow: 'トゥモロー', character: 'キャラクター', characters: 'キャラクターズ',
-  studio: 'スタジオ', video: 'ビデオ', radio: 'レイディオ', email: 'イーメール', github: 'ギットハブ', wifi: 'ワイファイ', the: 'ザ', a: 'ア', i: 'アイ' };
+  studio: 'スタジオ', video: 'ビデオ', radio: 'レイディオ', email: 'イーメール', github: 'ギットハブ', wifi: 'ワイファイ', the: 'ザ', a: 'ア', i: 'アイ',
+  // short function words stay short, as in the approved sample ("nice to meet you" ナイス トゥ ミーチュー)
+  to: 'トゥ', do: 'ドゥ', you: 'ユー', "i'm": 'アイム', "it's": 'イッツ', would: 'ウッド', could: 'クッド', should: 'シュッド' };
 let userWords = {};
 function setUserWords(obj) { userWords = {}; for (const [w, k] of Object.entries(obj || {})) if (typeof k === 'string' && k.trim()) userWords[w.toLowerCase()] = k.trim(); cache.clear(); }
 const cache = new Map();
@@ -254,15 +256,34 @@ function toKana(text) {
   const latinLetters = (s.match(/[A-Za-z]/g) || []).length;
   const shouting = latinLetters > 8 && !/[a-z]/.test(s);                // the whole line in capitals: read it, don't spell it
   const tokens = s.match(/\d[\d,]*(?::\d{2}|\.\d+|st|nd|rd|th)?|[A-Za-z][A-Za-z'-]*|[぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ　-〿！-～]+|[,.!?;:…—–()]|\s+|./gu) || [];
-  let out = '';
+  // 1. words and punctuation
+  const seg = [];
   for (const t of tokens) {
     if (/^\s+$/.test(t)) continue;
-    if (JP.test(t)) { out += t; continue; }
-    if (/^\d/.test(t)) { out += spellNumber(t).split(/\s+/).filter(Boolean).map(w => wordToKana(w, false)).join(''); continue; }
-    if (/^[A-Za-z]/.test(t)) { out += wordToKana(t, shouting); continue; }
-    if (PUNCT[t]) { if (!/[、。！？]$/.test(out) || '！？'.includes(PUNCT[t])) out = out.replace(/、$/, '') + PUNCT[t]; continue; }
+    if (JP.test(t)) { seg.push({ k: t, jp: true }); continue; }
+    if (/^\d/.test(t)) { for (const w of spellNumber(t).split(/\s+/).filter(Boolean)) seg.push({ k: wordToKana(w, false), en: w }); continue; }
+    if (/^[A-Za-z]/.test(t)) { seg.push({ k: wordToKana(t, shouting), en: t.toLowerCase() }); continue; }
+    if (PUNCT[t]) seg.push({ p: PUNCT[t] });
   }
-  return out.replace(/^[、。]+/, '').replace(/、+$/, '。');
+  // 2. linked speech across words, like the approved sample: meet you ミーチュー, would you ウッジュー, what would ワッ ウッド
+  const YOU = /^(you|your|you're|yours|yourself|you'll|you've|you'd)$/;
+  for (let i = 0; i + 1 < seg.length; i++) {
+    const a = seg[i], b = seg[i + 1];
+    if (!a.en || !b.en || a.k.length < 2) continue;
+    if (YOU.test(b.en) && /^ユ/.test(b.k)) {
+      if (/ト$/.test(a.k)) { a.k = a.k.slice(0, -1); b.k = 'チュ' + b.k.slice(1); b.join = true; continue; }
+      if (/ド$/.test(a.k)) { a.k = a.k.slice(0, -1); b.k = 'ジュ' + b.k.slice(1); b.join = true; continue; }
+    }
+    // a final "t" after a short vowel is barely said before a consonant: what would ワッ ウッド, get the ゲッ ザ
+    if (/ット$/.test(a.k) && /^[b-df-hj-np-tv-z]/.test(b.en) && !YOU.test(b.en)) a.k = a.k.slice(0, -1);
+  }
+  // 3. words separated by spaces (pyopenjtalk reads them as one flowing phrase, no pauses)
+  let out = '';
+  for (const g of seg) {
+    if (g.p) { if (!/[、。！？]$/.test(out) || '！？'.includes(g.p)) out = out.replace(/、$/, '') + g.p; continue; }
+    out += (out && !g.join && !/[、。！？]$/.test(out) ? ' ' : '') + g.k;
+  }
+  return out.replace(/^[、。]+/, '').replace(/、+$/, '。').trim();
 }
 
 function addWord(word, arpa) { extra.set(String(word).toLowerCase(), String(arpa)); cache.clear(); }

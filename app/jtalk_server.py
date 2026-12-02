@@ -9,6 +9,11 @@
 import sys, json, wave, time, os, warnings
 
 warnings.filterwarnings("ignore")
+# --deps <dir>: a folder of already-installed packages (as in synthesize.py --deps), searched first
+if "--deps" in sys.argv:
+    i = sys.argv.index("--deps")
+    if i + 1 < len(sys.argv) and os.path.isdir(sys.argv[i + 1]):
+        sys.path.insert(0, os.path.abspath(sys.argv[i + 1]))
 out = sys.stdout
 sys.stdout = sys.stderr          # library chatter goes to stderr, never into the answers
 

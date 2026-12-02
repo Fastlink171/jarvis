@@ -1061,6 +1061,17 @@ let jtalkVoiceInfo = null, jtalkWordsAt = 0;
 function jtalkVoice(force) {
   if (!force && jtalkVoiceInfo && jtalkVoiceInfo.voice && fs.existsSync(jtalkVoiceInfo.voice)) return jtalkVoiceInfo;
   if (!force && jtalkVoiceInfo && !jtalkVoiceInfo.voice && Date.now() - jtalkVoiceInfo.at < 60000) return jtalkVoiceInfo;   // searched a moment ago
+  if (!prefs.jtalkVoice || !fs.existsSync(prefs.jtalkVoice)) {
+    // the tested voice package from an earlier session: Documents\Codex\<date>\<chat>\outputs\<folder>\type-alpha.htsvoice
+    const ls = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => path.join(d, e.name)); } catch { return []; } };
+    const hits = [];
+    for (const day of ls(path.join(app.getPath('documents'), 'Codex'))) for (const chat of ls(day)) for (const pkg of ls(path.join(chat, 'outputs'))) {
+      const f = path.join(pkg, 'type-alpha.htsvoice'); if (fs.existsSync(f)) hits.push(f);
+    }
+    // prefer the package that records the tested installation
+    const best = hits.find(f => fs.existsSync(path.join(path.dirname(f), 'existing-installation.json'))) || hits[0];
+    if (best) prefs.jtalkVoice = best;
+  }
   jtalkVoiceInfo = { ...jtalk.findVoice(prefs, jtalkRoots()), at: Date.now() };
   if (jtalkVoiceInfo.voice && prefs.jtalkVoice !== jtalkVoiceInfo.voice) { prefs.jtalkVoice = jtalkVoiceInfo.voice; savePrefs(); jtalkLog('voice: ' + jtalkVoiceInfo.voice); }
   return jtalkVoiceInfo;
@@ -1073,7 +1084,7 @@ const jtalkSpeed = () => +prefs.jtalkSpeed > 0 ? +prefs.jtalkSpeed : jtalk.DEFAU
 async function jtalkStatus(force, start) {
   const v = jtalkVoice(force);
   let py = jtalkSrv().state();
-  if (start && v.voice) { const r = await jtalkSrv().ensure(prefs); py = { ...jtalkSrv().state(), error: r.ok ? '' : r.error }; }
+  if (start && v.voice) { const r = await jtalkSrv().ensure(prefs, v.voice); py = { ...jtalkSrv().state(), error: r.ok ? '' : r.error }; }
   const error = !v.voice ? v.error : (start && !py.running ? py.error : '');
   return { ok: !!v.voice && (!start || py.running), error, voice: v.voice || '', speed: jtalkSpeed(), python: py.info ? `${py.info.runner} · Python ${py.info.python}` : '', running: py.running, log: jtalkLogFile() };
 }

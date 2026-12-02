@@ -15,7 +15,7 @@ const { spawn } = require('child_process');
 const kana = require('./kana');
 
 const DEFAULT_SPEED = 1.05;
-const PKG = 'pyopenjtalk-plus';
+const PKG = 'pyopenjtalk-plus==0.4.1.post10';   // the exact engine version of the approved sample
 const SKIP = /^(node_modules|\.git|\$recycle\.bin|windows|appdata|programdata|system volume information|site-packages|\..*)$/i;
 const isAlpha = f => /type[\s_.-]*(alpha|α|a)(?![a-z])|タイプ\s*α|[_-]alpha|^alpha|α/i.test(path.basename(f, '.htsvoice'));
 
@@ -45,9 +45,19 @@ function findVoice(prefs, roots) {
 }
 
 /* ------------------------------------------------------------------ the Python server */
-function runners(prefs) {
+// existing-installation.json next to the voice file (from the approved test) names the Python and packages to reuse
+function existingInstall(voice) {
+  if (!voice) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(path.dirname(voice), 'existing-installation.json'), 'utf8'));
+    return isFile(j.python) ? { python: j.python, deps: j.python_dependencies && fs.existsSync(j.python_dependencies) ? j.python_dependencies : '' } : null;
+  } catch { return null; }
+}
+function runners(prefs, voice) {
   const home = os.homedir(), list = [];
-  if (prefs.jtalkPython) list.push({ name: 'Python (' + prefs.jtalkPython + ')', cmd: prefs.jtalkPython, pre: [] });
+  if (prefs.jtalkPython) list.push({ name: 'Python (' + prefs.jtalkPython + ')', cmd: prefs.jtalkPython, pre: [], deps: prefs.jtalkDeps || '' });
+  const ex = existingInstall(voice);
+  if (ex && ex.python !== prefs.jtalkPython) list.push({ name: 'existing installation (' + path.basename(path.dirname(path.dirname(ex.python))) + ')', cmd: ex.python, pre: [], deps: ex.deps });
   const uvs = ['uv', path.join(home, '.local', 'bin', 'uv.exe'), path.join(home, '.cargo', 'bin', 'uv.exe'),
     path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'uv.exe'), path.join(home, '.local', 'bin', 'uv')];
   for (const uv of uvs) if (uv === 'uv' || isFile(uv)) list.push({ name: 'uv + ' + PKG, cmd: uv, pre: ['run', '--no-project', '--quiet', '--python', '3.12', '--with', PKG, 'python'] });
@@ -64,7 +74,7 @@ function createServer({ script, log = () => {}, readyTimeoutMs = 300000 }) {
   function tryRunner(r) {
     return new Promise(resolve => {
       let p, done = false, errText = '';
-      try { p = spawn(r.cmd, [...r.pre, script], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } }); }
+      try { p = spawn(r.cmd, [...r.pre, script, ...(r.deps ? ['--deps', r.deps] : [])], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } }); }
       catch (e) { return resolve({ ok: false, error: r.name + ': ' + e.message }); }
       const finish = res => { if (done) return; done = true; clearTimeout(t); resolve(res); };
       const t = setTimeout(() => { try { p.kill(); } catch {} finish({ ok: false, error: r.name + ': no answer after ' + Math.round(readyTimeoutMs / 1000) + ' s' }); }, readyTimeoutMs);
@@ -98,12 +108,12 @@ function createServer({ script, log = () => {}, readyTimeoutMs = 300000 }) {
     p.stderr.on('data', d => { const s = String(d).trim(); if (s && !/onnx|nani/i.test(s)) log('python: ' + s.slice(0, 300)); });
     p.on('exit', code => { if (proc === p) { proc = null; info = null; log('Python voice server stopped (code ' + code + ')'); failAll('the Python voice server stopped'); } });
   }
-  function ensure(prefs) {
+  function ensure(prefs, voice) {
     if (proc) return Promise.resolve({ ok: true, info });
     if (starting) return starting;
     starting = (async () => {
       const errs = [];
-      for (const r of runners(prefs)) {
+      for (const r of runners(prefs, voice)) {
         log('starting the Python voice server with ' + r.name + (r.name.startsWith('uv') ? ' (the first time, uv downloads ' + PKG + ' — this can take a minute)' : ''));
         const res = await tryRunner(r);
         if (res.ok) { attach(res.proc); info = res.info; lastError = ''; log('ready: ' + res.info.runner + ', Python ' + res.info.python + ', pyopenjtalk ' + res.info.pyopenjtalk); return { ok: true, info }; }
@@ -135,7 +145,7 @@ async function speak(server, prefs, voice, id, text, opts = {}) {
   const kanaText = kana.toKana(text);
   if (!kanaText.replace(/[、。！？\s]/g, '')) throw Object.assign(new Error('nothing to say'), { code: 'empty' });
   if (!voice) throw Object.assign(new Error('Type-α voice file not set'), { code: 'missing' });
-  const st = await server.ensure(prefs);
+  const st = await server.ensure(prefs, voice);
   if (!st.ok) throw Object.assign(new Error(st.error), { code: 'missing' });
   if (id != null && cancelled.delete(id)) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
   const out = path.join(os.tmpdir(), `miku-jtalk-${process.pid}-${++tmpSeq}.wav`);

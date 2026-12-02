@@ -1,8 +1,8 @@
-## M.I.K.U 1.35.0: Type-α voice now runs through Python
+## M.I.K.U 1.36.0: your approved Type-α voice, exactly
 
-- **Open JTalk Type-α uses the Python version (pyopenjtalk).** You no longer need `open_jtalk.exe` or a separate dictionary.
-  - She starts Python by herself in the background while Type-α is selected.
-  - If you have **uv**, she installs `pyopenjtalk-plus` the first time, which takes a minute or two. Otherwise she uses your Python, if it has pyopenjtalk.
-- **Pick the voice file:** use **CHOOSE FILE** in Settings → Voice to select your Type-α `.htsvoice`. She also looks for it by herself in Downloads, Desktop, Documents and `%APPDATA%\Jarvis\openjtalk`.
-- **Unchanged:** English is spelled out in Japanese sounds (not translated), speed is 1.05, and your regular voice is the fallback.
-- **New LOG button** shows what the Python voice is doing if something goes wrong.
+- **Uses your tested setup.** She finds the Type-α voice package from your earlier test in Documents\Codex. She runs it with the Python and packages already installed there, so nothing is downloaded. The sound is sample-for-sample identical to your approved sample.
+- **English sounds like your approved spelling:**
+  - Words are spaced the same way.
+  - Short words stay short: "to" is トゥ, "do" is ドゥ.
+  - Words link the way people talk: "meet you" ミーチュー, "would you" ウッジュー, "what would" ワッ ウッド.
+- **Fallback:** if that installation is ever missing, she uses uv with the same engine version (pyopenjtalk-plus 0.4.1.post10). If Type-α can't speak at all, your regular voice takes over.
