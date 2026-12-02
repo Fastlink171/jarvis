@@ -171,7 +171,11 @@ function fuzzyWake(text){
   }
   return null;
 }
-function buildWake(){ WAKE = isJarvis() ? JARVIS_WAKE : new RegExp(`^(?:(?:hey|hi|ok|okay|yo|a)[\\s,]+)?(?:${nameRe(aiName())})\\b[\\s,.!?]*|^(?:hey|hi)[\\s,.!?]*$`, 'i'); }
+/* "Hey <name>" in what speech recognition heard (src/wakematch.js, tested against 480 recorded phrases) */
+/*__WAKEMATCH__*/
+let wakeMatch = makeMatcher(aiName());
+function buildWake(){ wakeMatch = makeMatcher(aiName()); buildWake0(); }
+function buildWake0(){ WAKE = isJarvis() ? JARVIS_WAKE : new RegExp(`^(?:(?:hey|hi|ok|okay|yo|a)[\\s,]+)?(?:${nameRe(aiName())})\\b[\\s,.!?]*|^(?:hey|hi)[\\s,.!?]*$`, 'i'); }
 buildWake();
 const RENAME_SKIP = /^(PRE|CODE|TEXTAREA|INPUT|SCRIPT|STYLE|SELECT|OPTION)$/;
 function renameText(str){
@@ -214,11 +218,16 @@ function onHeard(text, direct){
   const clean = text.replace(/\s+/g, ' ').trim();
   if (S.pending) { if (YES.test(clean)) return S.pending.answer(true); if (NO.test(clean)) return S.pending.answer(false); }
   if (!direct) {
-    const m = clean.match(WAKE);
-    const fz = m ? null : fuzzyWake(clean);
     const followUp = Date.now() < S.awaitingUntil;
-    if (!m && fz === null && !followUp) { event('heard (no “Hey ' + aiName() + '”): ' + clean.slice(0, 60)); return; }
-    const rest = m ? clean.slice(m[0].length).trim() : fz !== null ? fz : clean;
+    // Jarvis keeps his trained pattern; other names use the sound-alike matcher
+    const wm = isJarvis() ? null : wakeMatch(clean);
+    const m = isJarvis() ? clean.match(WAKE) : null;
+    const fz = isJarvis() && !m ? fuzzyWake(clean) : null;
+    const woke = !!(wm || m || fz !== null);
+    if (!woke && !followUp) { event('heard (no “Hey ' + aiName() + '”): ' + clean.slice(0, 60)); return; }
+    if (woke && (wakeBusy || S.listening || Date.now() - lastWakeAt < 4000)) { wakeLog('speech recognition also heard the wake phrase (already handled)'); return; }
+    if (woke) { lastWakeAt = Date.now(); wakeLog('HEARD by speech recognition: "' + (wm ? wm.heard : clean.split(/\s+/).slice(0, 3).join(' ')) + '"'); if (S.thinking || speaking()) interrupt(); }
+    const rest = wm ? wm.rest.trim() : m ? clean.slice(m[0].length).trim() : fz !== null ? fz : clean;
     $('#heard').textContent = clean; setTimeout(() => $('#heard').textContent = '', 3000);
     if (!rest) { S.awaitingUntil = Date.now() + 9000; return reply(pick(ackList())); }
     return handle(rest);
@@ -234,12 +243,15 @@ async function setWake(on){
       await V.setWakeWord(false).catch(() => {});
       await stopKws();
       if (on) {
-        // first choice: the dedicated keyword spotter; fallback: speech recognition
-        const ok = await startKws();
-        if (ok) { await V.setContinuous(false).catch(() => {}); event(`listening for “Hey ${aiName()}” (wake-phrase detector)`); setState(); return; }
-        if (!V.hearingReady) { event(`“Hey ${aiName()}” starts once hearing has loaded`); setState(); return; }
+        // Speech recognition (Whisper) is the main listener: it recognises the name far more reliably than the small
+        // keyword spotter (90% vs 43% in testing). The keyword spotter runs alongside, so "Hey <name>" can still
+        // interrupt her while she's talking (speech recognition is paused while she speaks).
+        const quick = await startKws();
+        if (!V.hearingReady) { event(`“Hey ${aiName()}” fully starts once hearing has loaded`); wakeLog('speech recognition not loaded yet; quick detector ' + (quick ? 'on' : 'off')); setState(); return; }
+        V.wakePeek = { match: t => !!wakeMatch(t), full: () => Date.now() < S.awaitingUntil || !!S.pending, miss: t => wakeLog('heard: "' + t.split(/\s+/).slice(0, 4).join(' ') + '…"') };
         await V.setContinuous(true, t => onHeard(t, false));
-        event(`listening for “Hey ${aiName()}” (speech recognition)`);
+        event(`listening for “Hey ${aiName()}” (speech recognition${quick ? ' + quick detector' : ''})`);
+        wakeLog('listening with speech recognition' + (quick ? ' + quick detector' : ''));
       } else await V.setContinuous(false).catch(() => {});
       setState(); return;
     }
@@ -287,7 +299,8 @@ J.on('kws:hit', () => {
   if (!S.wake || !kwsOn) return;
   const talking = speaking();
   if (talking && new RegExp('\\b' + aiName().replace(/[^\w]/g, '') + '\\b', 'i').test(V.currentText || '')) { J.kws.log && J.kws.log('ignored: she was saying her own name'); return; }   // her own voice saying her name
-  if (wakeBusy || S.listening) { J.kws.log && J.kws.log('ignored: already listening'); }
+  if (wakeBusy || S.listening || Date.now() - lastWakeAt < 4000) { wakeLog('quick detector: already handled'); return; }
+  lastWakeAt = Date.now();
   onWakeWord(1, talking);
 });
 J.on('kws:error', e => event('wake-phrase detector: ' + e));
@@ -295,7 +308,8 @@ J.on('tts:event', m => { event('voice server: ' + m); if (/^voice server (ready|
 const ACKS = ['Yes, sir?', 'Sir?', 'At your service.', 'Go ahead, sir.'];
 const ACKS2 = ['Yes?', 'I\'m here!', 'Hm?', 'Go ahead!'];
 const ackList = () => isJarvis() ? ACKS : ACKS2;
-let wakeBusy = false;
+let wakeBusy = false, lastWakeAt = 0;
+const wakeLog = l => { try { J.kws && J.kws.log && J.kws.log(l); } catch {} };
 async function onWakeWord(score, interrupted){
   if (wakeBusy || S.listening) return;
   wakeBusy = true;
@@ -309,12 +323,13 @@ async function onWakeWord(score, interrupted){
     if (S.duck) { const v = await J.pc('getVolume').catch(() => null); if (v && v.ok && v.volume > 30 && !v.muted) { restoreVol = v.volume; J.pc('setVolume', { level: 25 }); } }
     // "Hey Jarvis, pause the music" in one breath: catch what follows straight away
     // (when he was interrupted mid-sentence, skip the audio just heard: it's his own voice)
-    let text = (await V.listenOnce(1800, !interrupted).catch(() => '')).replace(WAKE, '').replace(/^[\s,.!?]+/, '').trim();
+    const strip = t => { const w = !isJarvis() && wakeMatch(t); return (w ? w.rest : t.replace(WAKE, '')).replace(/^[\s,.!?]+/, '').trim(); };
+    let text = strip(await V.listenOnce(1800, !interrupted).catch(() => ''));
     if (!text) {
       S.listening = false; setState();
       await speak(pick(ackList()));
       S.listening = true; setState();
-      text = (await V.listenOnce(7000).catch(() => '')).replace(WAKE, '').trim();
+      text = strip(await V.listenOnce(7000).catch(() => ''));
     }
     if (restoreVol != null) J.pc('setVolume', { level: restoreVol });
     S.listening = false; setState();

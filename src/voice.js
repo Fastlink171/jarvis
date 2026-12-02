@@ -164,29 +164,50 @@ function finishUtterance() {
   const total = recBuf.reduce((a, b) => a + b.length, 0);
   const audio = new Float32Array(total); let o = 0; for (const b of recBuf) { audio.set(b, o); o += b.length; }
   recBuf = [];
-  if (mode === 'once') { armed = false; mode = 'off'; setVad('processing'); }
+  const wasOnce = mode === 'once';
+  if (wasOnce) { endOnce(); setVad('processing'); }
   else setVad('armed');
-  if (total < 16000 * 0.35) { if (onceResolve) { onceResolve(''); onceResolve = null; setVad('off'); } return; }
+  if (total < 16000 * 0.35) { if (onceResolve) { onceResolve(''); onceResolve = null; setVad(mode === 'continuous' ? 'armed' : 'off'); } return; }
   const handler = onceResolve; onceResolve = null;
-  transcribe(audio).then(t => {
-    if (handler) { setVad('off'); handler(t); }
-    else if (onUtter && t) onUtter(t);
-  }).catch(e => { V.log('hearing error: ' + e.message); if (handler) { setVad('off'); handler(''); } });
+  const afterOnce = () => setVad(mode === 'continuous' ? 'armed' : 'off');
+  if (handler) {
+    transcribe(audio).then(t => { afterOnce(); handler(t); })
+      .catch(e => { V.log('hearing error: ' + e.message); afterOnce(); handler(''); });
+    return;
+  }
+  const cb = onUtter; if (wasOnce || !cb) return;
+  // listening for her name: only the first ~3 s of each utterance is transcribed, unless it starts with her name
+  // (or she's expecting an answer) — keeps the CPU/GPU quiet while you talk to other people or in games
+  const peek = V.wakePeek, PEEK = Math.round(16000 * 3.2);
+  if (peek && audio.length > PEEK && !peek.full()) {
+    transcribe(audio.slice(0, PEEK)).then(head => {
+      if (!head) return;
+      if (!peek.match(head)) { peek.miss && peek.miss(head); return; }
+      return transcribe(audio).then(full => { if (full) cb(full); });
+    }).catch(e => V.log('hearing error: ' + e.message));
+  } else transcribe(audio).then(t => { if (t) cb(t); }).catch(e => V.log('hearing error: ' + e.message));
+}
+// a one-off listen (after the wake word) pauses the always-on listening and resumes it afterwards
+let resumeCont = false;
+function endOnce() {
+  if (resumeCont && onUtter) { mode = 'continuous'; armed = true; } else { mode = 'off'; armed = false; }
+  resumeCont = false; recording = false;
 }
 async function listenOnce(timeoutMs = 7000, seedRecent = false) {
   await startMic();
   if (onceResolve) { onceResolve(''); onceResolve = null; }
+  if (mode === 'continuous') resumeCont = true;
   mode = 'once'; armed = true; recording = false; preRoll = seedRecent ? recent.slice(-10) : []; loud = 0; setVad('armed');
   return new Promise(res => {
     onceResolve = res;
     clearTimeout(armTimer);
-    armTimer = setTimeout(() => { if (mode === 'once' && !recording) { armed = false; mode = 'off'; setVad('off'); if (onceResolve) { onceResolve(''); onceResolve = null; } } }, timeoutMs);
+    armTimer = setTimeout(() => { if (mode === 'once' && !recording) { endOnce(); setVad(mode === 'continuous' ? 'armed' : 'off'); if (onceResolve) { onceResolve(''); onceResolve = null; } } }, timeoutMs);
   });
 }
-function cancelListen() { clearTimeout(armTimer); armed = recording = false; if (mode === 'once') mode = 'off'; if (onceResolve) { onceResolve(''); onceResolve = null; } setVad(mode === 'continuous' ? 'armed' : 'off'); }
+function cancelListen() { clearTimeout(armTimer); recording = false; if (mode === 'once') endOnce(); else armed = mode === 'continuous'; if (onceResolve) { onceResolve(''); onceResolve = null; } setVad(mode === 'continuous' ? 'armed' : 'off'); }
 async function setContinuous(on, cb) {
   if (on) { await startMic(); onUtter = cb; mode = 'continuous'; armed = true; setVad('armed'); }
-  else { onUtter = null; if (mode === 'continuous') { mode = 'off'; armed = false; recording = false; setVad('off'); } }
+  else { onUtter = null; resumeCont = false; if (mode === 'continuous') { mode = 'off'; armed = false; recording = false; setVad('off'); } }
 }
 
 /* ------------------------------------------------------------ voice */

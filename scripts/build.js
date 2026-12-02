@@ -16,7 +16,8 @@ const rep = [
    "v = lv * (.5 + .5 * Math.sin(i * 1.7 + sec * 9));"]
 ];
 for (const [a, b] of rep) { if (!orb.includes(a)) throw new Error('scene_orb patch missing: ' + a.slice(0, 50)); orb = orb.split(a).join(b); }
-const ui = fs.readFileSync(R('src/ui.js'), 'utf8').replace('/*__SCENE_ORB__*/', () => orb);
+const wakeMatch = fs.readFileSync(R('src/wakematch.js'), 'utf8').replace(/^if \(typeof module[^\n]*\n?/m, '');
+const ui = fs.readFileSync(R('src/ui.js'), 'utf8').replace('/*__SCENE_ORB__*/', () => orb).replace('/*__WAKEMATCH__*/', () => wakeMatch);
 fs.writeFileSync(R('app/renderer/ui.js'), ui);
 
 const ortDir = R('app/renderer/ort'); fs.mkdirSync(ortDir, { recursive: true });

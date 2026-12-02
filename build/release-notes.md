@@ -1,8 +1,8 @@
-## M.I.K.U 1.36.0: your approved Type-α voice, exactly
+## M.I.K.U 1.37.0: "Hey Miku" that actually works
 
-- **Uses your tested setup.** She finds the Type-α voice package from your earlier test in Documents\Codex. She runs it with the Python and packages already installed there, so nothing is downloaded. The sound is sample-for-sample identical to your approved sample.
-- **English sounds like your approved spelling:**
-  - Words are spaced the same way.
-  - Short words stay short: "to" is トゥ, "do" is ドゥ.
-  - Words link the way people talk: "meet you" ミーチュー, "would you" ウッジュー, "what would" ワッ ウッド.
-- **Fallback:** if that installation is ever missing, she uses uv with the same engine version (pyopenjtalk-plus 0.4.1.post10). If Type-α can't speak at all, your regular voice takes over.
+- **Rebuilt wake word.** The old detector was a tiny English keyword model that rarely recognized "Miku" (43% in testing, and almost never on a real mic). Miku now listens for her name with her speech recognition, which caught 90% of test phrases with no false wake-ups.
+- **Understands mishearings:** "Hey Maku", "Hi Meeko", "Himeku" and "Mee koo" all count. Similar names like "Mickey" and "Nico" and everyday phrases like "make you" don't.
+- **Say it in one go:** "Hey Miku, pause the music" works as a single sentence.
+- **Light on your PC:** for anything you say that isn't to her (games, calls), she only checks the first ~3 seconds.
+- **You can still interrupt her** with "Hey Miku" while she's talking.
+- **Better wake log:** `wake-log.txt` now records what she heard, so any future miss can be traced.
