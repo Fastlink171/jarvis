@@ -119,7 +119,9 @@ function speak(text){
   if (!text || !V) return Promise.resolve();
   text = renameText(String(text));
   if (S.wake) S.awaitingUntil = 0;
-  return V.speak(text, voiceOpts()).then(() => { if (S.wake) S.awaitingUntil = Date.now() + 8000; });
+  S.lastSaid = (Date.now() - (S.spokeEndAt || 0) < 20000 ? String(S.lastSaid || '').split(/\s+/).slice(-60).join(' ') + ' ' : '') + text;
+  // she only waits for an answer without "Hey <name>" when she actually asked a question
+  return V.speak(text, voiceOpts()).then(() => { S.spokeEndAt = Date.now(); if (S.wake && /\?\s*$/.test(text)) S.awaitingUntil = Date.now() + 8000; });
 }
 function stopVoice(){ if (V) V.stopSpeaking(); setState(); }
 function reply(text){ addMsg('jarvis', text); J.pet.set({ say: text }); return speak(text); }
@@ -214,17 +216,26 @@ function applyName(){
 }
 const YES = /^(yes|yeah|yep|do it|go ahead|proceed|confirm|run it|affirmative|sure|ok|okay|execute|please do)\b/i;
 const NO  = /^(no|nope|cancel|stop|abort|negative|don'?t|never mind|nevermind)\b/i;
+// her own voice coming back through the speakers: most of what was heard is words she just said
+function soundsLikeHer(heard){
+  const said = String(S.lastSaid || '').toLowerCase().match(/[a-z']+/g) || [], h = heard.toLowerCase().match(/[a-z']+/g) || [];
+  if (!said.length || !h.length) return false;
+  const set = new Set(said); return h.filter(w => set.has(w)).length / h.length >= 0.6;
+}
 function onHeard(text, direct){
   const clean = text.replace(/\s+/g, ' ').trim();
+  if (!direct && soundsLikeHer(clean) && Date.now() - (S.spokeEndAt || 0) < 15000) { wakeLog('ignored her own voice: "' + clean.slice(0, 40) + '"'); return; }
   if (S.pending) { if (YES.test(clean)) return S.pending.answer(true); if (NO.test(clean)) return S.pending.answer(false); }
   if (!direct) {
-    const followUp = Date.now() < S.awaitingUntil;
+    // a moment after she stops talking, what the mic hears is usually her own echo
+    const followUp = Date.now() < S.awaitingUntil && Date.now() - (S.spokeEndAt || 0) > 700;
     // Jarvis keeps his trained pattern; other names use the sound-alike matcher
     const wm = isJarvis() ? null : wakeMatch(clean);
     const m = isJarvis() ? clean.match(WAKE) : null;
     const fz = isJarvis() && !m ? fuzzyWake(clean) : null;
     const woke = !!(wm || m || fz !== null);
     if (!woke && !followUp) { event('heard (no “Hey ' + aiName() + '”): ' + clean.slice(0, 60)); return; }
+    if (!woke) { S.awaitingUntil = 0; wakeLog('answer to her question: "' + clean.slice(0, 40) + '"'); }
     if (woke && (wakeBusy || S.listening || Date.now() - lastWakeAt < 4000)) { wakeLog('speech recognition also heard the wake phrase (already handled)'); return; }
     if (woke) { lastWakeAt = Date.now(); wakeLog('HEARD by speech recognition: "' + (wm ? wm.heard : clean.split(/\s+/).slice(0, 3).join(' ')) + '"'); if (S.thinking || speaking()) interrupt(); }
     const rest = wm ? wm.rest.trim() : m ? clean.slice(m[0].length).trim() : fz !== null ? fz : clean;
